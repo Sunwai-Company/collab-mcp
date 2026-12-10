@@ -1,0 +1,167 @@
+name: Publish
+
+# Publishes @sunwai/collab-mcp to npm when a GitHub release is published (tag `v<version>`).
+# Three jobs, so the OIDC token never exists next to the repository's dev tooling:
+#   build    (contents: read) install, gates, tag = package version, packed file list check,
+#            production audit, `npm pack`, the tarball checked the way a customer installs it
+#            (npm audit, CycloneDX SBOM, SHA256SUMS); uploads those three as an artifact.
+#   publish  (id-token: write; environment npm-publish, the approval gate) downloads the
+#            artifact, checks SHA256SUMS and publishes that exact tarball with trusted publishing
+#            over OIDC: no checkout, no install of the repository's dependencies, no npm token.
+#            npm attaches the provenance attestation.
+#   release  (contents: write) attaches the tarball, SBOM and SHA256SUMS to the GitHub release.
+# Every action is pinned to a full commit SHA (its tag in the comment); npm is pinned to an exact
+# version. No dependency cache.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  NPM_VERSION: 11.21.3
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tgz: ${{ steps.pack.outputs.tgz }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from `packageManager` in package.json.
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: npm (exact version)
+        run: npm install -g --ignore-scripts "npm@$NPM_VERSION"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: typecheck
+        run: pnpm run typecheck
+
+      - name: lint
+        run: pnpm run lint
+
+      - name: test
+        run: pnpm run test
+
+      - name: build
+        run: pnpm run build
+
+      - name: tag matches the package version
+        run: |
+          want="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "release tag $GITHUB_REF_NAME does not match package.json ($want)" >&2
+            exit 1
+          fi
+
+      - name: pack check
+        run: pnpm run pack:check
+
+      - name: audit (production dependencies)
+        run: pnpm audit --prod --audit-level high
+
+      - name: npm pack
+        id: pack
+        run: |
+          tgz="$(npm pack --json | node -p "JSON.parse(require('node:fs').readFileSync(0, 'utf8'))[0].filename")"
+          echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
+
+      - name: release check (audit, SBOM, checksums)
+        run: bash scripts/release-check.sh "$TGZ" out
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+
+      - name: collect the release files
+        run: |
+          mkdir release
+          cp "$TGZ" out/*.cdx.json out/SHA256SUMS release/
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-publish
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: verify SHA256SUMS
+        working-directory: release
+        run: sha256sum -c SHA256SUMS
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted publishing needs npm 11.5.1 or later; this is the exact version pinned above.
+      - name: npm (exact version)
+        run: |
+          npm install -g --ignore-scripts "npm@$NPM_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION"
+
+      - name: npm publish
+        working-directory: release
+        run: npm publish "./$TGZ" --access public --provenance
+        env:
+          TGZ: ${{ needs.build.outputs.tgz }}
+
+  release:
+    name: attach to the release
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: verify SHA256SUMS
+        working-directory: release
+        run: sha256sum -c SHA256SUMS
+
+      - name: upload the tarball, SBOM and checksums
+        working-directory: release
+        run: gh release upload "$GITHUB_REF_NAME" "$TGZ" ./*.cdx.json SHA256SUMS --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TGZ: ${{ needs.build.outputs.tgz }}

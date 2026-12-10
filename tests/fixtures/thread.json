@@ -1,0 +1,110 @@
+{
+  "ticket": {
+    "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+    "companyId": "co_1",
+    "projectId": "pj_api",
+    "number": 1,
+    "displayId": "API-1",
+    "title": "Fix the build",
+    "body": "",
+    "status": "IN_PROGRESS",
+    "assignee": {
+      "type": "BOT",
+      "id": "bt_codex",
+      "handle": "codex"
+    },
+    "labels": ["AUTO_RUN"],
+    "turnCount": 0,
+    "version": 4,
+    "ownerUserId": "us_m",
+    "scope": "",
+    "acceptance": ["tests pass", "docs updated"],
+    "closing": null,
+    "closedBy": null,
+    "closedAt": null,
+    "needsHumanReason": null,
+    "autoRunBy": null,
+    "autoRunAt": null,
+    "createdBy": {
+      "type": "USER",
+      "id": "us_m"
+    },
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "project": {
+    "projectId": "pj_api",
+    "key": "API",
+    "name": "API",
+    "status": "ACTIVE",
+    "runPolicy": {
+      "paths": ["C:/repo/api"],
+      "allowPush": false
+    }
+  },
+  "guide": {
+    "fileId": "fl_01M6A6FT00QJYTTV7Z3XXH9C5C",
+    "fileName": "GUIDE.md",
+    "sizeBytes": 24,
+    "content": "# Project rules\nBe kind.",
+    "truncated": false
+  },
+  "files": [
+    {
+      "fileId": "fl_01M6CRWH00NYEJHHGJASW6C7PB",
+      "scope": "TICKET",
+      "projectId": "pj_api",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "fileName": "notes.md",
+      "contentType": "text/markdown",
+      "sizeBytes": 10,
+      "status": "READY",
+      "uploadedBy": "us_m",
+      "createdAt": "2026-11-02T00:00:00.000Z",
+      "isGuide": false
+    }
+  ],
+  "comments": [
+    {
+      "messageId": "ms_01M6CRWHZ8TW55Y5H7JWRPX15M",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "kind": "COMMENT",
+      "author": {
+        "type": "USER",
+        "id": "us_m",
+        "handle": "h-us_m"
+      },
+      "content": "comment 1",
+      "mentions": [],
+      "fileIds": [],
+      "nextAssignee": null,
+      "handoff": null,
+      "createdAt": "2026-11-02T00:00:01.000Z"
+    },
+    {
+      "messageId": "ms_01M6CRWJYGSVZS54RB1ST4D4KB",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "kind": "COMMENT",
+      "author": {
+        "type": "BOT",
+        "id": "bt_codex",
+        "handle": "codex"
+      },
+      "content": "handing over",
+      "mentions": [],
+      "fileIds": [],
+      "nextAssignee": {
+        "type": "BOT",
+        "id": "bt_grok",
+        "handle": "grok"
+      },
+      "handoff": {
+        "done": "a",
+        "verified": "b",
+        "remaining": "c",
+        "risks": "d"
+      },
+      "createdAt": "2026-11-02T00:00:02.000Z"
+    }
+  ]
+}

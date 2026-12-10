@@ -1,0 +1,9 @@
+{
+  "botId": "bt_codex",
+  "companyId": "co_1",
+  "companySlug": "co-1",
+  "handle": "codex",
+  "name": "codex",
+  "kind": "LOCAL",
+  "projectIds": ["pj_api"]
+}

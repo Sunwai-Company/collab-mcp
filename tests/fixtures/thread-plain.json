@@ -1,0 +1,58 @@
+{
+  "ticket": {
+    "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+    "companyId": "co_1",
+    "projectId": "pj_api",
+    "number": 1,
+    "displayId": "API-1",
+    "title": "Fix the build",
+    "body": "",
+    "status": "OPEN",
+    "assignee": null,
+    "labels": [],
+    "turnCount": 0,
+    "version": 3,
+    "ownerUserId": "us_m",
+    "scope": "",
+    "acceptance": ["tests pass", "docs updated"],
+    "closing": null,
+    "closedBy": null,
+    "closedAt": null,
+    "needsHumanReason": null,
+    "autoRunBy": null,
+    "autoRunAt": null,
+    "createdBy": {
+      "type": "USER",
+      "id": "us_m"
+    },
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "project": {
+    "projectId": "pj_api",
+    "key": "API",
+    "name": "API",
+    "status": "ACTIVE",
+    "runPolicy": null
+  },
+  "guide": null,
+  "files": [],
+  "comments": [
+    {
+      "messageId": "ms_01M6CRWHZ8CWDK6JYS2ND4TAGT",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "kind": "COMMENT",
+      "author": {
+        "type": "USER",
+        "id": "us_m",
+        "handle": "h-us_m"
+      },
+      "content": "comment 1",
+      "mentions": [],
+      "fileIds": [],
+      "nextAssignee": null,
+      "handoff": null,
+      "createdAt": "2026-11-02T00:00:01.000Z"
+    }
+  ]
+}

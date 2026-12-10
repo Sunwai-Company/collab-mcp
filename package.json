@@ -1,0 +1,55 @@
+{
+  "name": "@sunwai/collab-mcp",
+  "version": "0.1.0",
+  "description": "MCP server and local agent runner that connect your own AI agent CLI to a collab ticket board as a bot",
+  "keywords": [
+    "mcp",
+    "collab",
+    "ai-agents"
+  ],
+  "homepage": "https://github.com/Sunwai-Company/collab-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Sunwai-Company/collab-mcp/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sunwai-Company/collab-mcp.git"
+  },
+  "license": "MIT",
+  "author": "Sunwai Company",
+  "type": "module",
+  "packageManager": "pnpm@10.18.2",
+  "engines": {
+    "node": ">=20.3.0"
+  },
+  "bin": {
+    "collab-mcp": "dist/server.js",
+    "collab-watch": "dist/watch.js"
+  },
+  "files": [
+    "dist",
+    "SECURITY.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "pack:check": "npm pack --dry-run --json | node scripts/check-pack.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.6",
+    "eslint": "^9.39.5",
+    "typescript": "^5.5.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^2.0.0"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "eventId": "ms_01M8QEDCZ8FEJ1Z6JNRW44X3S6",
+      "reason": "MENTION",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "projectId": "pj_api",
+      "messageId": "ms_01M8QEDCZ8FEJ1Z6JNRW44X3S6",
+      "triggeredBy": {
+        "type": "USER",
+        "id": "us_m",
+        "handle": "h-us_m"
+      },
+      "summary": "event 1",
+      "createdAt": "2026-12-01T00:00:01.000Z",
+      "ticket": {
+        "displayId": "API-1",
+        "title": "Fix the build",
+        "status": "IN_PROGRESS"
+      }
+    },
+    {
+      "eventId": "ev_01M8QEDC00EW7N0W8QK99M3G2X",
+      "reason": "ASSIGNED",
+      "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+      "projectId": "pj_api",
+      "messageId": null,
+      "triggeredBy": {
+        "type": "USER",
+        "id": "us_m",
+        "handle": "h-us_m"
+      },
+      "summary": "event 0",
+      "createdAt": "2026-12-01T00:00:00.000Z",
+      "ticket": {
+        "displayId": "API-1",
+        "title": "Fix the build",
+        "status": "IN_PROGRESS"
+      }
+    }
+  ]
+}

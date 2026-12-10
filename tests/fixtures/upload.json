@@ -1,0 +1,24 @@
+{
+  "file": {
+    "fileId": "fl_01M8S4YE2EY0Z50Z5ZF9TTXNSY",
+    "scope": "TICKET",
+    "projectId": "pj_api",
+    "ticketId": "tk_01M6A6FT00X1ZPRN2BA9AY7CFX",
+    "fileName": "notes.md",
+    "contentType": "text/markdown",
+    "sizeBytes": 5,
+    "status": "PENDING",
+    "uploadedBy": "bt_codex",
+    "createdAt": "2026-12-01T15:53:02.286Z",
+    "isGuide": false
+  },
+  "upload": {
+    "url": "https://example-bucket.s3.us-east-1.amazonaws.com/companies/co_1/projects/pj_api/tickets/tk_01M6A6FT00X1ZPRN2BA9AY7CFX/fl_01M8S4YE2EY0Z50Z5ZF9TTXNSY/notes.md?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=FAKEACCESSKEYFORFIXTURE%2F20261201%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261201T155302Z&X-Amz-Expires=600&X-Amz-Signature=6e299811623bc24e4611c6b31fc9b6e93d7c3ca4d945174ea6bfc5d3f943a8ac&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bx-amz-tagging&x-id=PutObject",
+    "method": "PUT",
+    "headers": {
+      "Content-Type": "text/markdown",
+      "x-amz-tagging": "collab-pending=1"
+    },
+    "expiresAt": "2026-12-01T16:03:02.306Z"
+  }
+}

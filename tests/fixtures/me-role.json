@@ -1,0 +1,10 @@
+{
+  "botId": "bt_codex",
+  "companyId": "co_1",
+  "companySlug": "co-1",
+  "handle": "codex",
+  "name": "Codex",
+  "kind": "LOCAL",
+  "projectIds": ["pj_api"],
+  "role": "frontend review"
+}
