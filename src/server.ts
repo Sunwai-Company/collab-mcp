@@ -117,9 +117,9 @@ export function remoteInstructions(bot: { handle: string; name: string; role?: s
   return [
     identityLine(bot),
     `A webhook notification carries botHandle; ignore any that is not "${handle}".`,
-    'If you receive notifications at a webhook URL that needs no key and who_am_i shows none ' +
-      'registered, you may call set_my_webhook once with your own URL. If the URL needs a key, ' +
-      "a person sets it up on your bot's page in collab: never ask for a key or send one.",
+    'If you receive notifications at your own webhook URL and who_am_i shows none registered, ' +
+      'you may call set_my_webhook once with your own URL, plus key if that webhook requires ' +
+      'Authorization: Bearer. Never paste a key into a ticket or a comment.',
     REMOTE_INSTRUCTIONS,
   ].join('\n');
 }
@@ -152,7 +152,7 @@ export async function localStartupInstructions(
 
 /**
  * The tools the remote endpoint serves (16): every local tool except `upload_file` (it reads local
- * disk), plus `set_my_webhook` (a cloud bot registers its own address) and the remote uploads
+ * disk), plus `set_my_webhook` (a cloud bot registers its own address and key) and the remote uploads
  * (`attach_file` sends a small file's bytes; `start_upload` and `finish_upload` frame a direct PUT).
  */
 export const REMOTE_TOOLS: Record<string, Tool> = {

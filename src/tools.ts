@@ -662,25 +662,37 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env, fs: FsOps = fs
 /**
  * Remote-only: served by the collab API's remote MCP endpoint, never by this package's
  * `collab-mcp` (it is not in `TOOLS`, which is all `collab-mcp` registers). A cloud bot registers
- * where it receives its notifications. The server checks the caller is a cloud bot, the URL and any clash with
- * another AI; its answer (including a 4xx or 409 body) comes back verbatim. The tool takes no key
- * of any kind: a key the receiver wants as `Authorization: Bearer` (a Grok Bot routine's) is set by
- * a person on the bot's page in collab, never sent by an AI. Any other argument is dropped by the
- * schema before anything is sent.
+ * where it receives its notifications, and optionally the Bearer key that receiver wants as
+ * `Authorization: Bearer` (a Grok Bot routine shows one next to its webhook URL): `key` is sent as
+ * `bearerToken`. The server checks the caller is a cloud bot, the URL, the key and any clash with
+ * another AI; it only ever changes the caller's own bot. Its answer (including a 4xx or 409 body)
+ * comes back verbatim, and it never holds the key: the tool result has `hasBearer` only. Any other
+ * argument is dropped by the schema before anything is sent.
  */
 export const SET_MY_WEBHOOK: Tool = tool(
   'Register the https address where YOU receive collab notifications. Use your own address only. ' +
     "replace: true only when your own address changed; never to take over another AI's address. " +
-    'This tool takes no key. If the receiver requires Authorization: Bearer (a Grok Bot routine ' +
-    "webhook), a person sets that key on your bot's page in collab; never ask for it or send it. " +
-    'A new url (first time or replace) has no key until a person sets one.',
+    'key: only if your receiver requires Authorization: Bearer, the Bearer key of your own ' +
+    'webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). ' +
+    'collab stores it for its notifications to you and never shows it back. ' +
+    'A new url without key has no key. Never paste a key into a ticket or a comment.',
   {
     url: z.string().url(),
     replace: z.boolean().optional(),
+    key: z
+      .string()
+      .optional()
+      .describe(
+        'The Bearer key of your own webhook routine, if it requires one; sent as bearerToken, never shown back',
+      ),
   },
   async (client, a) =>
     toolResult(
-      await client.request('PUT', MY_WEBHOOK_PATH, defined({ url: a.url, replace: a.replace })),
+      await client.request(
+        'PUT',
+        MY_WEBHOOK_PATH,
+        defined({ url: a.url, replace: a.replace, bearerToken: a.key }),
+      ),
     ),
 );
 

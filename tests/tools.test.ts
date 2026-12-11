@@ -237,20 +237,67 @@ describe('who_am_i and set_my_webhook', () => {
     expect(Object.keys(TOOLS.who_am_i!.input)).toEqual([]);
   });
 
-  it('set_my_webhook is a remote-only tool with the agreed description, which asks for no key', () => {
+  it('set_my_webhook is a remote-only tool with the agreed description', () => {
     expect(TOOLS).not.toHaveProperty('set_my_webhook');
     const d = REMOTE_TOOLS.set_my_webhook!.description;
     expect(d).toBe(
-      "Register the https address where YOU receive collab notifications. Use your own address only. replace: true only when your own address changed; never to take over another AI's address. This tool takes no key. If the receiver requires Authorization: Bearer (a Grok Bot routine webhook), a person sets that key on your bot's page in collab; never ask for it or send it. A new url (first time or replace) has no key until a person sets one.",
+      "Register the https address where YOU receive collab notifications. Use your own address only. replace: true only when your own address changed; never to take over another AI's address. key: only if your receiver requires Authorization: Bearer, the Bearer key of your own webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). collab stores it for its notifications to you and never shows it back. A new url without key has no key. Never paste a key into a ticket or a comment.",
     );
-    expect(d).not.toMatch(/bearer_token|pass the|its key/i);
+    expect(d).not.toMatch(/bearer_token/i);
   });
 
-  it('set_my_webhook takes url and replace only: no key argument', () => {
-    expect(Object.keys(REMOTE_TOOLS.set_my_webhook!.input)).toEqual(['url', 'replace']);
+  it('set_my_webhook takes url, replace and an optional key', () => {
+    expect(Object.keys(REMOTE_TOOLS.set_my_webhook!.input)).toEqual(['url', 'replace', 'key']);
   });
 
-  it('set_my_webhook drops a bearer_token an AI sends anyway: no key reaches the server', async () => {
+  it('set_my_webhook forwards key as bearerToken and never echoes it', async () => {
+    const K = 'grk_' + 'k'.repeat(40);
+    // the server's answer holds hasBearer only
+    const answer = { status: 'set', handle: 'grok1', host: 'h.example', hasBearer: true };
+    const s = setup(() => ({ status: 200, body: answer }));
+    const r = await REMOTE_TOOLS.set_my_webhook!.run(
+      s.client,
+      { url: 'https://h.example/x', key: K },
+      deps(),
+    );
+    expect(sent(s.api()[0])).toEqual({ url: 'https://h.example/x', bearerToken: K });
+    expect(r.isError).toBeUndefined();
+    expect(json(r)).toEqual(answer);
+    expect(JSON.stringify(r)).not.toContain(K);
+  });
+
+  it('set_my_webhook with a refused key returns the fixed 400 verbatim, without the key', async () => {
+    const K = 'grk_' + 'k'.repeat(40);
+    const body = {
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'bearerToken must be 1-512 visible ASCII characters without spaces, or null',
+      },
+    };
+    const s = setup(() => ({ status: 400, body }));
+    const r = await REMOTE_TOOLS.set_my_webhook!.run(
+      s.client,
+      { url: 'https://h.example/x', key: K },
+      deps(),
+    );
+    expect(r.isError).toBe(true);
+    expect(json(r)).toEqual(body);
+    expect(JSON.stringify(r)).not.toContain(K);
+  });
+
+  it('set_my_webhook refuses a non-string key before sending anything, naming no value', async () => {
+    const s = setup();
+    const r = await REMOTE_TOOLS.set_my_webhook!.run(
+      s.client,
+      { url: 'https://h.example/x', key: 12345678 } as Record<string, unknown>,
+      deps(),
+    );
+    expect(r.isError).toBe(true);
+    expect(s.api()).toHaveLength(0);
+    expect(JSON.stringify(r)).not.toContain('12345678');
+  });
+
+  it('set_my_webhook drops an unknown bearer_token argument: only key is sent', async () => {
     const K = 'grk_' + 'k'.repeat(40);
     const s = setup(() => ({ status: 200, body: {} }));
     await REMOTE_TOOLS.set_my_webhook!.run(
@@ -263,7 +310,7 @@ describe('who_am_i and set_my_webhook', () => {
     expect(JSON.stringify(s.api())).not.toContain(K);
   });
 
-  it('set_my_webhook without replace sends only the url', async () => {
+  it('set_my_webhook without replace or key sends only the url', async () => {
     const s = setup(() => ({ status: 200, body: {} }));
     await REMOTE_TOOLS.set_my_webhook!.run(s.client, { url: 'https://h.example/x' }, deps());
     const body = sent(s.api()[0]) as Record<string, unknown>;
@@ -271,7 +318,7 @@ describe('who_am_i and set_my_webhook', () => {
     expect(Object.keys(body)).not.toContain('bearerToken');
   });
 
-  it('set_my_webhook returns an unchanged answer verbatim (hasBearer set by a person)', async () => {
+  it('set_my_webhook returns an unchanged answer verbatim (hasBearer only)', async () => {
     const answer = { status: 'unchanged', handle: 'grok1', host: 'h.example', hasBearer: true };
     const s = setup(() => ({ status: 200, body: answer }));
     const r = await REMOTE_TOOLS.set_my_webhook!.run(

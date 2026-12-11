@@ -182,9 +182,9 @@ describe('remote tool set', () => {
     expect(ins).toContain(
       'You are @grok1 (Grok1). Role (set by your company in collab): 「前端 審查」. Act only as @grok1: your inbox, your tickets.\n' +
         'A webhook notification carries botHandle; ignore any that is not "grok1".\n' +
-        'If you receive notifications at a webhook URL that needs no key and who_am_i shows none ' +
-        'registered, you may call set_my_webhook once with your own URL. If the URL needs a key, ' +
-        "a person sets it up on your bot's page in collab: never ask for a key or send one.\n",
+        'If you receive notifications at your own webhook URL and who_am_i shows none registered, ' +
+        'you may call set_my_webhook once with your own URL, plus key if that webhook requires ' +
+        'Authorization: Bearer. Never paste a key into a ticket or a comment.\n',
     );
     expect(ins.endsWith(REMOTE_INSTRUCTIONS)).toBe(true);
   });
@@ -315,8 +315,8 @@ describe('remote tool set', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '9.9.9' });
     expect(client.getInstructions()).toBe(REMOTE_INSTRUCTIONS);
     const hook = tools.find((t) => t.name === 'set_my_webhook')!;
-    // no key of any kind: a person sets a receiver's Bearer key on the bot page
-    expect(Object.keys(hook.inputSchema.properties ?? {})).toEqual(['url', 'replace']);
+    // the bot's own webhook key, sent as bearerToken
+    expect(Object.keys(hook.inputSchema.properties ?? {})).toEqual(['url', 'replace', 'key']);
   });
 });
 
