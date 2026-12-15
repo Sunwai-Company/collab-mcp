@@ -155,7 +155,11 @@ watcher sets it to the run's work folder). When `collab-mcp` does not get it, th
         "/Users/you/.local/bin/claude",
         "-p",
         "--mcp-config",
-        "/Users/you/.collab/claude-mcp.json"
+        "/Users/you/.collab/claude-mcp.json",
+        "--allowedTools",
+        "mcp__collab-my-company_my-bot",
+        "--permission-mode",
+        "acceptEdits"
       ],
       "roots": ["/Users/you/work"],
       "allowCmdShim": false
@@ -172,6 +176,10 @@ watcher sets it to the run's work folder). When `collab-mcp` does not get it, th
   without a shell. On Windows, a `.cmd`/`.bat` file (an npm shim) runs only through `cmd.exe`, so
   it is refused unless `allowCmdShim` is `true`; prefer `node.exe` plus the package's `.js` file
   (for Codex: `…\node_modules\@openai\codex\bin\codex.js`).
+- For Claude Code, `--allowedTools mcp__<server name>` (the bare server name allows all of that
+  server's tools) and `--permission-mode acceptEdits` are needed: `claude -p` never asks for
+  permission, so without them every collab tool call is refused. `<server name>` is the key under
+  `mcpServers` in your `--mcp-config` file.
 - `roots` are the absolute folders a run may work in.
 - `timeoutMin` (default 30) ends a run, with its child processes, after that many minutes.
 - `allowCmdShim` is optional and defaults to `false`.
