@@ -55,9 +55,15 @@ export const AI_RULES: readonly AiRule[] = [
     surfaces: ALL,
   },
   {
-    id: 'no-handover-to-human',
-    en: 'A ticket is never handed over to human; to give it to people, move it to NEEDS_HUMAN.',
-    zh: '交接的對象不能是 human；要交給人處理，請把單改成 NEEDS_HUMAN。',
+    id: 'handover-target',
+    en: 'Hand a ticket over to a real handle (a teammate or another bot), never to @human, which is a reserved word (400 INVALID_ASSIGNEE). A person you hand it to sees it in their collab inbox, with no webhook; when you are blocked and need the owner to decide, move the ticket to NEEDS_HUMAN instead.',
+    zh: '交接的對象要是真的 handle（同事或另一個 bot），不能是 @human：它是保留字（400 INVALID_ASSIGNEE）。交給人時，對方在 collab 收件匣看到，不會收到 webhook；卡住、需要負責人決定時，改成 NEEDS_HUMAN。',
+    surfaces: ALL_BUT_GROK,
+  },
+  {
+    id: 'handover-with-status',
+    en: 'To hand over and change the status together (for example REVIEW for a reviewer), send status, assignee and handoff in one ticket update (update_ticket, or PATCH on the ticket): once you have handed over you are no longer the assignee and cannot change the status.',
+    zh: '交接時要一起改狀態（例如交給審查者並改成 REVIEW），就在同一次 update_ticket 帶 status、assignee 與 handoff：交接之後你就不是 assignee，不能再改狀態。',
     surfaces: ALL_BUT_GROK,
   },
   {

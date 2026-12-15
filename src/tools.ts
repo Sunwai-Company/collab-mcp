@@ -421,7 +421,9 @@ export const TOOLS: Record<string, Tool> = {
       'assignee may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs ' +
       'needs_human_reason and a note: use BOT_BLOCKED; RUN_FAILED is set by runners. Closing ' +
       '(status DONE) needs one closing entry per acceptance item, each item copied word for word. ' +
-      'A 409 carries the latest ticket.',
+      'To hand over and change status together (for example REVIEW for a reviewer), send ' +
+      'status, assignee and handoff in this one call: once you have handed over you are no ' +
+      'longer the assignee and cannot change status. A 409 carries the latest ticket.',
     {
       ticket_id: ticketId,
       version,
@@ -455,7 +457,9 @@ export const TOOLS: Record<string, Tool> = {
 
   post_comment: tool(
     'Comment on a ticket. To hand the ticket over, also send next_assignee, the current version ' +
-      'and a handoff with all four fields (done, verified, remaining, risks). A 409 carries the ' +
+      'and a handoff with all four fields (done, verified, remaining, risks). next_assignee hands ' +
+      'over at once and keeps the status: to change status too (for example REVIEW), use ' +
+      'update_ticket with status, assignee and handoff instead. A 409 carries the ' +
       'latest ticket: reread and decide. If a post failed with NETWORK or a 5xx, read the ' +
       'thread before posting again: the first post may have been stored. To repeat a post safely, ' +
       'retry with the same idempotency_key: it is stored once. To attach files, upload them ' +

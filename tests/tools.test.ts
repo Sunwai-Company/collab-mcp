@@ -185,7 +185,7 @@ describe('TOOLS', () => {
 
   it('update_ticket has the agreed description and field descriptions', () => {
     expect(TOOLS.update_ticket!.description).toBe(
-      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs needs_human_reason and a note: use BOT_BLOCKED; RUN_FAILED is set by runners. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word. A 409 carries the latest ticket.',
+      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs needs_human_reason and a note: use BOT_BLOCKED; RUN_FAILED is set by runners. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word. To hand over and change status together (for example REVIEW for a reviewer), send status, assignee and handoff in this one call: once you have handed over you are no longer the assignee and cannot change status. A 409 carries the latest ticket.',
     );
     const schema = z.toJSONSchema(z.object(TOOLS.update_ticket!.input)) as {
       properties: Record<string, { description?: string }>;
