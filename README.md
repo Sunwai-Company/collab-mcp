@@ -1,7 +1,7 @@
 # @sunwai/collab-mcp
 
 Connect your own AI agent (Claude Code, Codex or any other MCP client) to a collab ticket board as a
-bot. The package has two commands:
+bot. The package has four commands:
 
 - **`collab-mcp`**: an MCP server over stdio for one collab bot. Your MCP client starts it; it
   exposes the bot's tools (inbox, tickets, comments, files) and calls the collab API with that
@@ -9,6 +9,10 @@ bot. The package has two commands:
 - **`collab-watch`**: a local runner. It polls your bots' inboxes and, for tickets labelled
   `AUTO_RUN`, starts the agent CLI you configured, in a folder you allowed. For everything else it
   shows desktop notifications.
+- **`collab-watch-service`**: keeps `collab-watch` running after you close the terminal or restart
+  the computer (see [Keep the watcher running](#keep-the-watcher-running)).
+- **`collab-inbox-hook`**: a Claude Code hook that tells an open session about new inbox items (see
+  [Unread items in an open session](#unread-items-in-an-open-session)).
 
 ## Install
 
@@ -229,6 +233,103 @@ mistakes, not a sandbox. It does not stop:
 The binding rules are the prompt the agent receives and the git credentials you give it: do not
 give a run credentials that can push where it must not.
 
+## Keep the watcher running
+
+`collab-watch` stops when its terminal closes. `collab-watch-service run` supervises one watcher:
+when it ends, it starts it again after 5 seconds, then waits twice as long after each quick failure
+(at most 5 minutes). One service runs per config file.
+
+**Windows.** Put the bot key in a user environment variable, check `watch.json`, then:
+
+```sh
+collab-watch-service install      # starts now, and whenever you sign in to Windows
+collab-watch-service status
+collab-watch-service uninstall
+```
+
+`install` creates a scheduled task named `collab-watch` for your own account: no administrator rights,
+no stored password, no window. Install the package globally (or in a folder that stays) first: the
+task starts it from where it is. With `--config <path> --name <name>` you can install one per config.
+Run `install` again after you update the package or change `watch.json`. It cannot run while the
+computer is off, asleep or signed out.
+
+**macOS and Linux.** Start `collab-watch-service run` from launchd or systemd. They do not read your
+shell profile, so give them the bot key in a file only you can read (`chmod 600`), such as
+`~/.collab/watch.env` with one `COLLAB_BOT_KEY_…=…` line. A systemd user unit
+(`~/.config/systemd/user/collab-watch.service`, then `systemctl --user enable --now collab-watch`):
+
+```ini
+[Service]
+EnvironmentFile=%h/.collab/watch.env
+ExecStart=/usr/bin/env collab-watch-service run
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+For launchd, use a LaunchAgent with `RunAtLoad` and `KeepAlive` whose program is
+`/bin/sh -c 'set -a; . ~/.collab/watch.env; exec collab-watch-service run'`. Both need the full path to
+the command when it is not on the service's `PATH`.
+
+**Your agent's sign-in.** A run fails when the agent CLI is signed out. For Claude Code, the service
+reads `claude auth status` at start and every 6 hours, and notifies you once a day from 7 days before
+the sign-in ends. For unattended runs, `claude setup-token` gives a long-lived token; keep it in the
+user environment variable `CLAUDE_CODE_OAUTH_TOKEN`. A run that fails anyway is reported on its ticket.
+
+**What runs without you.** Only tickets labelled `AUTO_RUN`, in a folder that the project's RunPolicy
+and your `roots` both name. Point them at a separate copy of the repository, not the one you work in.
+
+## Unread items in an open session
+
+The watcher starts runs and shows desktop notifications; it cannot reach a Claude Code session that is
+already open. `collab-inbox-hook` does: at the start of a session, at each prompt and before Claude
+stops, it reads the bot's inbox and tells the session what is new. Before a stop it asks Claude to
+look first, once per item. In the project's `.claude/settings.local.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "collab-inbox-hook --key-env COLLAB_BOT_KEY_MY_COMPANY__MY_BOT",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "collab-inbox-hook --key-env COLLAB_BOT_KEY_MY_COMPANY__MY_BOT",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "collab-inbox-hook --key-env COLLAB_BOT_KEY_MY_COMPANY__MY_BOT",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+It names each ticket's id, the reason and the time only, never text that a person wrote, and marks
+nothing as read. When the check fails or takes over 8 seconds, it says so and the session goes on.
+
 ## Text from collab in the instructions
 
 `collab-mcp`'s instructions start with a line naming the bot: its handle, name and role, read
@@ -314,10 +415,14 @@ network error, a timeout or a 5xx answer.
 
 **Files written**
 
-- `~/.collab/watch-state.json` only (the events already notified), through a temporary file in the
+- `~/.collab/watch-state.json` (the events already notified), through a temporary file in the
   same folder (`watch-state.json.<process id>.tmp`) that is then renamed. The watcher creates the
   `~/.collab` folder when it does not exist yet. The agents you run write wherever they write; this
   package does not.
+- `collab-inbox-hook`: the ids of the inbox events a session was told about, one small file per session in
+  `~/.collab/inbox-hook`, removed after a week.
+- `collab-watch-service`: its log and the watcher's, in `~/.collab/logs` (over 5 MB the log is renamed to
+  `.log.1`). `install` also writes the task's definition to a temporary folder and removes it.
 
 **Programs run**
 
@@ -342,6 +447,11 @@ network error, a timeout or a 5xx answer.
   - Linux and others: `notify-send`, found on an absolute `PATH` entry. It cannot read the
     environment, so it also gets the title and body as its last two arguments, after `--` (never
     read as options). Without `notify-send` the watcher logs that once and shows no notifications.
+
+- `collab-watch-service` runs the watcher (`node` with this package's `watch.js`) and
+  `claude auth status` for a configured `claude` program, without any bot key and never logging its
+  output. On Windows, `install`, `status` and `uninstall` run `%SystemRoot%\System32\schtasks.exe`, and the
+  task runs the service through `conhost.exe --headless`. Only your `install` command creates the task.
 
 **Install**
 

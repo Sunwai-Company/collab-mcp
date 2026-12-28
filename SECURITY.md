@@ -16,8 +16,8 @@ The latest minor release of `@sunwai/collab-mcp`. Fixes are released as a new ve
 
 ## Scope
 
-This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp` and
-`collab-watch`) and its source in
+This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp`,
+`collab-watch`, `collab-watch-service` and `collab-inbox-hook`) and its source in
 [Sunwai-Company/collab-mcp](https://github.com/Sunwai-Company/collab-mcp).
 
 What the package does on your machine (details in the [README](./README.md#what-this-package-does-on-your-machine)):
@@ -54,8 +54,11 @@ What the package does on your machine (details in the [README](./README.md#what-
 - **Files read:** `~/.collab/watch.json` or the `--config` file; `~/.collab/watch-state.json`; files
   the AI uploads, only inside `COLLAB_UPLOAD_ROOT` or, without it, `collab-mcp`'s working
   directory; the package's own `package.json`.
-- **Files written:** `~/.collab/watch-state.json` only (through a temporary file in the same folder
+- **Files written:** `~/.collab/watch-state.json` (through a temporary file in the same folder
   that is then renamed); the watcher creates `~/.collab` when it does not exist.
+  `collab-watch-service` also writes its log in `~/.collab/logs`; `collab-inbox-hook` keeps
+  event ids per session in `~/.collab/inbox-hook` (each run sends `GET /identity/bots/me` and reads one
+  inbox page).
 - **Programs run:** only the commands written in `watch.json`, without a shell, with the ticket text
   on stdin only. One exception: on Windows, a `.cmd`/`.bat` command runs through
   `%SystemRoot%\System32\cmd.exe`, and only for a bot with `"allowCmdShim": true`. Also
@@ -64,6 +67,10 @@ What the package does on your machine (details in the [README](./README.md#what-
   by absolute path, without a shell and with your environment minus every bot key: PowerShell
   (Windows) and `osascript -l JavaScript` (macOS) read the text from two environment variables
   only; `notify-send` (Linux) also gets it as its last two arguments, after `--`.
+- **Scheduled task (Windows, opt-in):** only `collab-watch-service install` creates one, for your own
+  account, without administrator rights or a stored password; `uninstall` removes it. It holds no
+  bot key. The service runs `schtasks.exe`, the watcher and `claude auth status` (without any bot
+  key).
 - **Install:** no install scripts; nothing runs at install time. The code is readable JavaScript
   with source maps, not minified. This package's own code has no `eval`, no `new Function` and no
   code download. Its dependencies (the MCP SDK, `zod` and the packages they depend on, listed with

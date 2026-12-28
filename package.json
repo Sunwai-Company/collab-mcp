@@ -24,7 +24,9 @@
   },
   "bin": {
     "collab-mcp": "dist/server.js",
-    "collab-watch": "dist/watch.js"
+    "collab-inbox-hook": "dist/inbox-hook.js",
+    "collab-watch": "dist/watch.js",
+    "collab-watch-service": "dist/service.js"
   },
   "files": [
     "dist",

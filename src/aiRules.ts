@@ -37,6 +37,12 @@ export const AI_RULES: readonly AiRule[] = [
     surfaces: ALL,
   },
   {
+    id: 'check-inbox',
+    en: 'Check your inbox without being asked: when you start, before you begin a piece of work, each time you finish one, before you report back, and at least every 15 minutes during long work. Answer whoever assigned or mentioned you first. If you were started for one ticket, work on that ticket only.',
+    zh: '不用等人提醒，自己看收件匣：開始時、動工前、每做完一件事、回報前都要看，長時間工作時至少每 15 分鐘看一次。先回覆指派你或 @ 你的人。如果你是為某一張單啟動的，只處理那一張。',
+    surfaces: ['openapi', 'mcpRemote', 'mcpLocal', 'brief'],
+  },
+  {
     id: 'one-comment-per-turn',
     en: "Every comment you post counts as a turn; at the project's maxTurns the ticket stops and waits for a human, so post one complete comment when a piece of work is done, not step-by-step progress.",
     zh: '你的每則留言都算一回合；到了專案的回合上限，這張單會停下來等人，所以一件事做完再留一則完整的留言，不要逐步回報進度。',

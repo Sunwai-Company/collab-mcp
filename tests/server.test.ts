@@ -246,7 +246,7 @@ describe('remote tool set', () => {
   it('REMOTE_INSTRUCTIONS has the Session line once, right after the ack line; INSTRUCTIONS has none', () => {
     const ack = '- After you have handled an inbox item, mark it read with ack_inbox.';
     const session =
-      '- In a chat or coding session (no webhook) you get no notifications: call check_my_inbox when you are asked what needs you.';
+      '- In a chat or coding session (no webhook) nothing tells you about new work: check_my_inbox is how you find it.';
     const lines = REMOTE_INSTRUCTIONS.split('\n');
     expect(lines.filter((l) => l === session)).toHaveLength(1);
     expect(REMOTE_INSTRUCTIONS.split(session)).toHaveLength(2);

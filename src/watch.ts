@@ -121,6 +121,13 @@ function main() {
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+  // `collab-watch-service` holds the other end: it closes it to stop this watcher, and the system
+  // closes it if the service dies, so no watcher is left behind.
+  if (argv.includes('--until-stdin-ends')) {
+    process.stdin.on('end', shutdown);
+    process.stdin.on('error', shutdown);
+    process.stdin.resume();
+  }
 }
 
 try {

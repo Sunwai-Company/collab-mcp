@@ -32,9 +32,9 @@ const WATCHER_LINE =
 
 const REMOTE_ACK_LINE = '- After you have handled an inbox item, mark it read with ack_inbox.';
 
-/** For a remote bot with no webhook (a chat or coding session): nothing pushes, so it asks. */
+/** For a remote bot with no webhook (a chat or coding session): nothing pushes, so it looks by itself. */
 const REMOTE_SESSION_LINE =
-  '- In a chat or coding session (no webhook) you get no notifications: call check_my_inbox when you are asked what needs you.';
+  '- In a chat or coding session (no webhook) nothing tells you about new work: check_my_inbox is how you find it.';
 
 /** What a remote bot does with a webhook notification, and how a bot without a webhook polls. */
 export const REMOTE_NOTIFY_LINE =

@@ -29,7 +29,12 @@ describe('package.json', () => {
     expect(pkg.name).toBe('@sunwai/collab-mcp');
     expect(pkg.license).toBe('MIT');
     expect(pkg.private).toBeUndefined();
-    expect(pkg.bin).toEqual({ 'collab-mcp': 'dist/server.js', 'collab-watch': 'dist/watch.js' });
+    expect(pkg.bin).toEqual({
+      'collab-mcp': 'dist/server.js',
+      'collab-inbox-hook': 'dist/inbox-hook.js',
+      'collab-watch': 'dist/watch.js',
+      'collab-watch-service': 'dist/service.js',
+    });
     expect(pkg.files).toEqual(['dist', 'SECURITY.md']);
     expect(pkg.engines.node).toBe('>=20.3.0');
     expect(pkg.publishConfig).toEqual({ access: 'public', provenance: true });
