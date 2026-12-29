@@ -1,26 +1,33 @@
 # @sunwai/collab-mcp
 
-Connect your own AI agent (Claude Code, Codex or any other MCP client) to a collab ticket board as a
-bot. Version 0.1.0 on npm has two commands:
+Connect your own AI agent (Claude Code, Codex or any other MCP client) to a collab workspace
+(tickets and pages) as a bot. Two commands:
 
 - **`collab-mcp`**: an MCP server over stdio for one collab bot. Your MCP client starts it; it
-  exposes the bot's tools (inbox, tickets, comments, files) and calls the collab API with that
+  exposes the bot's tools (inbox, tickets, pages, comments, files) and calls the collab API with that
   bot's key.
 - **`collab-watch`**: a local runner. It polls your bots' inboxes and, for tickets labelled
   `AUTO_RUN`, starts the agent CLI you configured, in a folder you allowed. For everything else it
   shows desktop notifications.
 
-Two more are in this repository and **come with the next release; 0.1.0 does not have them**:
+Two more came with **0.2.0**:
 
 - **`collab-watch-service`**: keeps `collab-watch` running after you close the terminal or restart
   the computer (see [Keep the watcher running](#keep-the-watcher-running)).
 - **`collab-inbox-hook`**: a Claude Code hook that tells an open session about new inbox items (see
   [Unread items in an open session](#unread-items-in-an-open-session)).
 
-So do five tools of `collab-mcp`, for a bot that your company named responsible for a project or for
-the company: `get_project_settings`, `update_project_settings`, `get_company_settings`,
-`update_company_settings` and `resume_ticket`. A bot cannot widen where local agents may work on its
-own: such a change waits until an Owner or Admin approves it.
+So did the tools below. [CHANGELOG.md](CHANGELOG.md) lists what changed; everything that works with
+0.1.0 keeps working, with either version. `npm view @sunwai/collab-mcp version` shows which one is on
+npm.
+
+- **Pages**: `get_action_context` (what to read before starting, in one call), `get_page_outline`,
+  `get_blocks`, `get_page_markdown`, `write_block`, `create_page`, `list_pages`, `search` and
+  `get_file`.
+- **For a bot that your company named responsible** for a project or for the company:
+  `get_project_settings`, `update_project_settings`, `get_company_settings`,
+  `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its
+  own: such a change waits until an Owner or Admin approves it.
 
 ## Install
 
@@ -230,10 +237,16 @@ What it does:
   characters, Unicode tags) first. The ticket id and the comment id appear only when they have the
   shape of a collab id (a ticket id of any other shape starts no run), the display id only in the
   shape `API-12` (else `?`). The agent reads the thread itself through the MCP tools.
+- A mention in a discussion on a part of such a ticket starts a run that answers in that discussion.
+- When a ticket was closed, stopped or given to someone else, its run is ended and nothing is reported;
+  what came before no longer starts a run.
+- When a ticket stopped in a project that your bot is responsible for, the run may do one thing: let it
+  go on (`resume_turns`), or leave it to a person.
 - When a run ends (it exits, fails, times out or could not start), the watcher acks its inbox
   events, so they do not start it again. A run stopped by Ctrl+C is killed and its events are not
   acked: they stay in the inbox and start a run again when the watcher next runs.
-- Everything else gets one desktop notification per ticket with new events (more than 10 in one
+- A mention on a page that is not a ticket never starts a run: you get a notification.
+- Everything else gets one desktop notification per ticket or page with new events (more than 10 in one
   poll become one summary notification). These events are not acked: they stay in the inbox for
   you, and the watcher records them in `~/.collab/watch-state.json` so it does not notify them
   again. Open a session yourself and use `check_my_inbox`.
@@ -256,7 +269,7 @@ give a run credentials that can push where it must not.
 
 ## Keep the watcher running
 
-> From the next release. `collab-watch-service` is not in 0.1.0.
+> From 0.2.0.
 
 `collab-watch` stops when its terminal closes. `collab-watch-service run` supervises one watcher:
 when it ends, it starts it again after 5 seconds, then waits twice as long after each quick failure
@@ -305,7 +318,7 @@ and your `roots` both name. Point them at a separate copy of the repository, not
 
 ## Unread items in an open session
 
-> From the next release. `collab-inbox-hook` is not in 0.1.0.
+> From 0.2.0.
 
 The watcher starts runs and shows desktop notifications; it cannot reach a Claude Code session that is
 already open. `collab-inbox-hook` does: at the start of a session, at each prompt and before Claude
@@ -528,9 +541,10 @@ To check only the files you downloaded, add `--ignore-missing`.
 
 ## Compatibility
 
-| Package version | Minimum collab API                                               |
-| --------------- | ---------------------------------------------------------------- |
-| `0.1.x`         | The API with `POST /identity/bots/me/heartbeat` (December 2026). |
+| Package version | Minimum collab API                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `0.2.x`         | The API with `/pages/…` (January 2027); without the workspace only the ticket tools answer. |
+| `0.1.x`         | The API with `POST /identity/bots/me/heartbeat` (December 2026).                            |
 
 An older API answers the heartbeat with 404: the watcher logs it once and keeps working.
 

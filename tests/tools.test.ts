@@ -59,7 +59,16 @@ const EXPECTED_TOOLS = [
   'update_project_settings',
   'get_company_settings',
   'update_company_settings',
-  'resume_ticket',
+  'get_action_context',
+  'get_page_outline',
+  'get_blocks',
+  'get_page_markdown',
+  'write_block',
+  'create_page',
+  'list_pages',
+  'search',
+  'get_file',
+  'resume_turns',
 ];
 
 type Answer = (call: Call) => Step;
@@ -169,7 +178,7 @@ async function runRemote(
 }
 
 describe('TOOLS', () => {
-  it('has exactly the eighteen collab tools, each with a description', () => {
+  it('has exactly the 27 collab tools, each with a description', () => {
     expect(Object.keys(TOOLS).sort()).toEqual([...EXPECTED_TOOLS].sort());
     for (const t of Object.values(TOOLS)) expect(t.description.length).toBeGreaterThan(10);
   });
@@ -411,13 +420,24 @@ describe('settings', () => {
 
   it('update_project_settings sends only what is given, null included', async () => {
     const answer = () => ({ status: 200, body: { project: { name: 'Web' } } });
-    const args = { project_id: PID, max_turns: 20, run_policy: null };
+    const args = {
+      project_id: PID,
+      max_turns: 20,
+      run_policy: null,
+      bot_edit_mode: 'DIRECT_WRITE_MARKED',
+      scope_lock: true,
+    };
     const { r, api } = await run('update_project_settings', args, answer);
     expect(json(r)).toEqual({ pending: false, project: { name: 'Web' } });
     expect(api().map((c) => [c.method, path(c)])).toEqual([
       ['PATCH', `/board/companies/${CID}/projects/${PID}`],
     ]);
-    expect(sent(api()[0])).toEqual({ maxTurns: 20, runPolicy: null });
+    expect(sent(api()[0])).toEqual({
+      maxTurns: 20,
+      runPolicy: null,
+      botEditMode: 'DIRECT_WRITE_MARKED',
+      scopeLock: true,
+    });
   });
 
   it('a wider run scope: pending, and who can approve it', async () => {
@@ -464,6 +484,7 @@ describe('settings', () => {
       theme: 'dark',
       timezone: 'Asia/Taipei',
       new_project_max_turns: 10,
+      new_project_bot_edit_mode: 'PROPOSAL_DIFF',
     };
     const { api } = await run('update_company_settings', args);
     expect(api().map((c) => [c.method, path(c)])).toEqual([
@@ -474,7 +495,7 @@ describe('settings', () => {
       palette: 'jade',
       theme: 'dark',
       timezone: 'Asia/Taipei',
-      projectDefaults: { maxTurns: 10 },
+      projectDefaults: { maxTurns: 10, botEditMode: 'PROPOSAL_DIFF' },
     });
     const one = await run('update_company_settings', { timezone: null });
     expect(sent(one.api()[0])).toEqual({ timezone: null });
@@ -496,26 +517,6 @@ describe('settings', () => {
 });
 
 describe('a responsible bot and tickets', () => {
-  it('resume_ticket gives a stopped ticket to another, with the reason', async () => {
-    const { api } = await run('resume_ticket', {
-      ticket_id: TID,
-      version: 4,
-      next_assignee: '@Codex',
-      reason: 'The scope is clear now.',
-    });
-    expect(api().map((c) => [c.method, path(c)])).toEqual([['PATCH', `/board/tickets/${TID}`]]);
-    expect(sent(api()[0])).toEqual({
-      version: 4,
-      status: 'IN_PROGRESS',
-      assignee: 'codex',
-      note: 'The scope is clear now.',
-    });
-    const blank = { ticket_id: TID, version: 4, next_assignee: 'codex', reason: ' ' };
-    expect(json((await run('resume_ticket', blank)).r)).toMatchObject({
-      error: { code: 'INVALID_ARGUMENT' },
-    });
-  });
-
   it('update_ticket sends reason_code, scope, acceptance and labels', async () => {
     const { api } = await run('update_ticket', {
       ticket_id: TID,
@@ -1161,7 +1162,7 @@ describe('read tools', () => {
       file: row,
       view: VIEW,
       download: DOWNLOAD,
-      note: 'this image is larger than 3145728 bytes; open view.url (valid for 1 hour)',
+      note: 'this image is larger than 3145728 bytes; open view.url (valid until view.expiresAt)',
     });
     expect(calls).toHaveLength(1);
   });
@@ -1182,7 +1183,7 @@ describe('read tools', () => {
       file: row,
       view: VIEW,
       download: DOWNLOAD,
-      note: `${says}; open view.url (valid for 1 hour)`,
+      note: `${says}; open view.url (valid until view.expiresAt)`,
     });
     expect(calls).toHaveLength(1);
   });
@@ -1208,7 +1209,7 @@ describe('read tools', () => {
         file: row,
         view: VIEW,
         download: DOWNLOAD,
-        note: 'the image could not be fetched; open view.url (valid for 1 hour)',
+        note: 'the image could not be fetched; open view.url (valid until view.expiresAt)',
       });
       expect(calls.map((c) => c.url)).toEqual([
         `${BASE}/board/tickets/${TID}/files/${FID}`,
@@ -1229,7 +1230,7 @@ describe('read tools', () => {
     expect(json(r)).toEqual({
       file: row,
       download: DOWNLOAD,
-      note: 'the image could not be fetched; open download.url (valid for 5 minutes)',
+      note: 'the image could not be fetched; open download.url (valid until download.expiresAt)',
     });
     expect(JSON.stringify(r)).not.toContain('a image');
     expect(calls).toHaveLength(1);
@@ -1237,11 +1238,7 @@ describe('read tools', () => {
 
   it('read_file says what it returns for images, video and pdf', () => {
     expect(TOOLS.read_file!.description).toBe(
-      'Read a file: a ticket attachment (with ticket_id) or a project document such as the guide ' +
-        '(with project_id). Pass exactly one of the two. Text comes as text; a long file comes in ' +
-        'parts: the note says which offset to read on from. An image of at most 3145728 bytes ' +
-        'comes as the image itself; a larger image, a video or a pdf comes as its details and a ' +
-        'view link to open.',
+      'Read a file: a ticket attachment (with ticket_id), a file on a page (with page_id) or a project document such as the guide (with project_id). Pass exactly one of the three. Text comes as text; a long file comes in parts: the note says which offset to read on from. An image of at most 3145728 bytes comes as the image itself; a larger image, a video or a pdf comes as its details and a view link to open.',
     );
   });
 
@@ -1691,11 +1688,7 @@ describe('upload_file', () => {
 
   it('upload_file says what it takes and how to attach the result', () => {
     expect(TOOLS.upload_file!.description).toBe(
-      `Attach a local file to a ticket: ${UPLOAD_EXTENSIONS.join(', ')}. Text must be valid ` +
-        `UTF-8 and at most ${TEXT_MAX_BYTES} bytes; images, video and pdf at most ` +
-        `${MEDIA_MAX_BYTES} bytes; a file name of at most ${FILE_NAME_MAX} characters. The path ` +
-        'must be inside the working directory (or COLLAB_UPLOAD_ROOT). Then attach it to a ' +
-        'comment with post_comment file_ids.',
+      'Attach a local file to a ticket or a page: .txt, .md, .markdown, .png, .jpg, .jpeg, .gif, .webp, .mp4, .webm, .mov, .pdf; a page (page_id) also takes .csv, .json, .docx, .xlsx, .pptx, .mp3 and .m4a. Text must be valid UTF-8 and at most 2097152 bytes; images, video and pdf at most 52428800 bytes; a file name of at most 100 characters. The path must be inside the working directory (or COLLAB_UPLOAD_ROOT). Then attach it to a comment with post_comment file_ids.',
     );
   });
 
@@ -1959,10 +1952,7 @@ describe('attach_file (remote)', () => {
   it('has the agreed description and is not a local tool', () => {
     expect(TOOLS).not.toHaveProperty('attach_file');
     expect(ATTACH_FILE.description).toBe(
-      'Attach a file to a ticket by sending its bytes as base64: text (.txt, .md, .markdown), ' +
-        'images (.png, .jpg, .jpeg, .gif, .webp), video (.mp4, .webm, .mov) or .pdf, at most ' +
-        '3145728 bytes after decoding. For a larger file use start_upload, then finish_upload. ' +
-        'Then attach it to a comment with post_comment file_ids.',
+      'Attach a file to a ticket or a page by sending its bytes as base64: text (.txt, .md, .markdown), images (.png, .jpg, .jpeg, .gif, .webp), video (.mp4, .webm, .mov) or .pdf; a page (page_id) also takes .csv, .json, .docx, .xlsx, .pptx, .mp3 and .m4a. At most 3145728 bytes after decoding. For a larger file use start_upload, then finish_upload. Then attach it to a comment with post_comment file_ids.',
     );
   });
 });
@@ -2074,9 +2064,7 @@ describe('start_upload and finish_upload (remote)', () => {
     expect(TOOLS).not.toHaveProperty('start_upload');
     expect(TOOLS).not.toHaveProperty('finish_upload');
     expect(START_UPLOAD.description).toBe(
-      'Start uploading a larger file to a ticket (images, video and pdf up to 52428800 bytes; ' +
-        'text up to 2097152): returns an upload URL. PUT the bytes there with exactly the ' +
-        'returned headers, then call finish_upload.',
+      'Start uploading a larger file to a ticket or a page (images, video and pdf up to 52428800 bytes; text up to 2097152): returns an upload URL. PUT the bytes there with exactly the returned headers, then call finish_upload.',
     );
     expect(FINISH_UPLOAD.description).toBe(
       'Finish an upload started with start_upload, after your PUT succeeded: the file becomes ' +

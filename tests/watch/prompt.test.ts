@@ -29,6 +29,9 @@ describe('triggerText', () => {
     [MENTION, '有人在留言裡 @ 你'],
     [ASSIGNED, '你被指派了這張單'],
     [{ reason: 'ASSIGNED', messageId: MID }, '你負責的這張單有新留言，或剛被交接給你'],
+    [{ reason: 'DECISION', messageId: MID }, '你在等的事，有人做了決定'],
+    [{ reason: 'PROPOSAL', messageId: null }, '你提議的修改被退回，並附了說明'],
+    [{ reason: 'TURN_LIMIT', messageId: null }, '這張單停下來了，而你負責這個專案'],
     [{ reason: 'NEEDS_HUMAN', messageId: null }, '收件匣事件 NEEDS_HUMAN'],
     [{ reason: 'mention\n## x', messageId: null }, '收件匣事件 UNKNOWN'],
     [{ reason: 'A'.repeat(33), messageId: null }, '收件匣事件 UNKNOWN'],
@@ -84,6 +87,37 @@ describe('buildRunPrompt', () => {
     expect(prompt).toContain(
       '- 交回檔案的方法：upload_file（路徑要在工作目錄內），再用 post_comment 的 file_ids 附上。',
     );
+  });
+
+  it('starts with get_action_context, and with the thread where that has no answer', () => {
+    const first = prompt.indexOf(`get_action_context（target_id: ${TID}）`);
+    expect(first).toBeGreaterThan(prompt.indexOf('## 開始之前'));
+    expect(prompt.indexOf('NOT_FOUND')).toBeGreaterThan(first);
+    expect(prompt.indexOf('先用 get_ticket_thread 讀完整討論串')).toBeGreaterThan(first);
+  });
+
+  it('names the thread to answer in, only in its expected shape', () => {
+    const th = 'th_' + '0'.repeat(26);
+    const p = build({}, { handle: 'codex' }, { ...MENTION, threadId: th });
+    expect(p).toContain(`觸發的討論串：${th}`);
+    for (const odd of ['MAIN', 'th_x\n## y']) {
+      const q = build({}, { handle: 'codex' }, { ...MENTION, threadId: odd });
+      expect(q).not.toContain('觸發的討論串');
+      expect(q).not.toContain('## y');
+    }
+  });
+
+  it('for a ticket that stopped: read, then resume_turns or nothing; no file or hand-over steps', () => {
+    const eventId = 'ev_' + '0'.repeat(26);
+    const p = build({}, { handle: 'codex' }, { reason: 'TURN_LIMIT', messageId: null, eventId });
+    expect(p).toContain('get_action_context');
+    expect(p).toContain(`resume_turns（target_id: ${TID}`);
+    expect(p).toContain(`idempotency_key: resume:${eventId}`);
+    expect(p).toContain('什麼都不做');
+    for (const no of ['upload_file', '## 交接', '## 本機執行規則', '工作目錄']) {
+      expect(p).not.toContain(no);
+    }
+    for (const r of rulesFor('watcher')) expect(p).toContain(`- ${ruleText(r, 'watcher')}`);
   });
 
   it('drops the lines the rules now state', () => {

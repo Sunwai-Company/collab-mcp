@@ -177,14 +177,33 @@ describe('CollabClient.request', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('retrySafe is only for POST: GET and PATCH throw, nothing sent', async () => {
+  it('a retrySafe PATCH that got no answer is sent again with the same bytes', async () => {
+    const body = { idempotencyKey: 'mcp:1' };
+    const { c, calls } = client([{ throws: new Error('x') }, { status: 200, body: {} }]);
+    expect((await c.request('PATCH', '/board/x', body, { retrySafe: true })).ok).toBe(true);
+    expect(calls.map((x) => x.body)).toEqual([JSON.stringify(body), JSON.stringify(body)]);
+  });
+
+  it('every call says which client this is, and an etag asks only for what changed', async () => {
+    const seen: Headers[] = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      return new Response(null, { status: 304 });
+    }) as typeof fetch;
+    const c = new CollabClient({ apiBase: BASE, botKey: KEY, fetchImpl, sleep: async () => {} });
+    const r = await c.request('GET', '/x', undefined, { etag: '"7"' });
+    expect(r).toMatchObject({ ok: false, status: 304 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.get('x-collab-client')).toBe('collab-mcp/0.2.0');
+    expect(seen[0]!.get('if-none-match')).toBe('"7"');
+  });
+
+  it('retrySafe is only for POST and PATCH: GET throws, nothing sent', async () => {
     const { c, calls } = client([]);
     const body = { idempotencyKey: 'mcp:1' };
-    for (const method of ['GET', 'PATCH'] as const) {
-      await expect(c.request(method, '/board/x', body, { retrySafe: true })).rejects.toThrow(
-        'retrySafe is only for POST',
-      );
-    }
+    await expect(c.request('GET', '/board/x', body, { retrySafe: true })).rejects.toThrow(
+      'retrySafe is only for POST and PATCH',
+    );
     expect(calls).toHaveLength(0);
   });
 

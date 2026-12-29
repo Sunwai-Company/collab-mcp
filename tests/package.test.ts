@@ -35,7 +35,7 @@ describe('package.json', () => {
       'collab-watch': 'dist/watch.js',
       'collab-watch-service': 'dist/service.js',
     });
-    expect(pkg.files).toEqual(['dist', 'SECURITY.md']);
+    expect(pkg.files).toEqual(['dist', 'CHANGELOG.md', 'SECURITY.md']);
     expect(pkg.engines.node).toBe('>=20.3.0');
     expect(pkg.publishConfig).toEqual({ access: 'public', provenance: true });
     expect(pkg.repository.url).toBe('git+https://github.com/Sunwai-Company/collab-mcp.git');

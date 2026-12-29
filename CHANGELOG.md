@@ -1,0 +1,48 @@
+# Changelog
+
+## 0.2.0
+
+Everything of 0.1.0 is still there: the same tools, required arguments and answers. New:
+
+- **Pages.** `get_action_context` gives in one call what a bot needs before it starts: goal, scope,
+  acceptance items, what called it, the project guide and what it may do now. `get_page_outline`,
+  `get_blocks`, `get_page_markdown`, `write_block`, `create_page`, `list_pages`, `search`, `get_file`.
+- **Responsible bots.** `get_project_settings`, `update_project_settings`, `get_company_settings`,
+  `update_company_settings`, and `resume_turns` for a ticket or discussion that stopped. `who_am_i`
+  says what the bot is responsible for.
+- **New optional arguments.** `post_comment`: `page_id` (instead of `ticket_id`), `thread_id`,
+  `block_id`, `decision_options`. `update_ticket`: `reason_code`, `question`, `decision_options`,
+  `acceptance_evidence`, `acceptance_checks`, and for a responsible bot `scope` and `acceptance`.
+  `upload_file` and the remote uploads: `page_id`; a page also takes .csv, .json, .docx, .xlsx,
+  .pptx, .mp3 and .m4a. `read_file`: `page_id`.
+- **`collab-watch-service`** keeps the watcher running after a restart; **`collab-inbox-hook`** tells
+  an open Claude Code session about new inbox items.
+- **`collab-watch`** ends a run when its ticket was closed, stopped or given to someone else, answers in
+  the discussion it was called in, and for a stopped ticket only lets it go on or leaves it.
+- Every request carries `X-Collab-Client: collab-mcp/<version>`.
+
+### 0.1.0 with the workspace
+
+A bot with 0.1.0 keeps working when its company moves to the workspace. What it sees:
+
+| In 0.1.0                         | With the workspace                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| Ticket ids `tk_…`                | The same                                                                      |
+| `ticket.body`                    | The page's text as Markdown, at most 32 KB, then cut and marked               |
+| `ticket.acceptance`              | The same; ticks are in `acceptanceItems`                                      |
+| `ticket.status` (five values)    | The same five; a cancelled ticket is `DONE` with `systemStatus: "CANCELED"`   |
+| `needsHumanReason`               | The same values; the finer reason is in `reasonCode`                          |
+| `version`                        | Changes with status, assignee and title, no longer with a comment             |
+| Changing `body` with a PATCH     | 409 `USE_PAGE_TEXT`: write a comment, or use `write_block` of 0.2.0           |
+| A locked ticket                  | 409 `PAGE_LOCKED`: comment only, or stop it with `NEEDS_HUMAN`                |
+| A ticket the bot may not see     | 404 `TICKET_NOT_FOUND`, no longer 403                                         |
+| Comments of `get_ticket_thread`  | All discussions of the ticket in one list, each with `threadId` and `blockId` |
+| Ticket lists                     | Last changed first; read on until there is no `cursor`                        |
+| Inbox                            | Only work on tickets; `hiddenItems` counts the rest, which stays unread       |
+| Inbox of a paused or used-up bot | No items, and `paused` says why                                               |
+| View links                       | Valid for 15 minutes instead of 1 hour: go by `expiresAt`                     |
+| Pages, proposals, discussions    | Not there: update to 0.2.0                                                    |
+
+## 0.1.0
+
+First release: `collab-mcp` and `collab-watch`.

@@ -1,12 +1,13 @@
 // The one HTTP client shared by the MCP tools and the watcher. Every call carries
 // `Authorization: Bot <key>`; the key never appears in a result or an error (it is redacted from
 // anything the server or the network stack hands back). Every attempt has its own timeout.
-// Retries are limited to calls that are safe to repeat: a GET, or a POST whose body carries an
+// Retries are limited to calls that are safe to repeat: a GET, or a POST or PATCH whose body carries an
 // `idempotencyKey` (`retrySafe`), which the server replays instead of storing twice.
 
 import { DEFAULT_API_BASE } from './config.js';
 import { ME_PATH } from './routes.js';
 import { apiErrorCode, botMe, type BotMe } from './shapes.js';
+import { packageVersion } from './version.js';
 
 export type { BotMe } from './shapes.js';
 
@@ -60,6 +61,9 @@ function errorText(err: unknown): string {
   return typeof cause?.code === 'string' ? `${err.message} (${cause.code})` : err.message;
 }
 
+/** What `X-Collab-Client` says for this package at `version`. */
+export const clientName = (version: string): string => `collab-mcp/${version}`;
+
 export type ClientOptions = {
   apiBase: string;
   botKey: string;
@@ -67,6 +71,8 @@ export type ClientOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** Per-attempt timeout; `REQUEST_TIMEOUT_MS` when absent. */
   timeoutMs?: number;
+  /** Sent as `X-Collab-Client`, so the server knows what this client can read. */
+  client?: string;
   /** The bot's company, when the caller knows it: the tools then skip `GET /identity/bots/me`. */
   companyId?: string;
   /**
@@ -90,6 +96,7 @@ export class CollabClient {
   readonly #deadlineAt: number | undefined;
   readonly #now: () => number;
   readonly #companyId: string | undefined;
+  readonly #client: string;
   #me: Promise<BotMe> | undefined;
 
   constructor(opts: ClientOptions) {
@@ -102,6 +109,7 @@ export class CollabClient {
     this.#deadlineAt = opts.deadlineAt;
     this.#now = opts.now ?? Date.now;
     this.#companyId = opts.companyId;
+    this.#client = opts.client ?? clientName(packageVersion());
   }
 
   /** The company id the client was built with, if any (else the tools ask `me()`). */
@@ -111,19 +119,22 @@ export class CollabClient {
 
   /**
    * One API call. Retried (2 more attempts, 500 ms then 1500 ms) only on a network error, a
-   * timeout or a 5xx, and only for a GET or a `retrySafe` POST, whose body must carry an
+   * timeout or a 5xx, and only for a GET or a `retrySafe` POST or PATCH, whose body must carry an
    * `idempotencyKey` matching `IDEM_KEY_RE`. The body is serialized once, so a retry sends
-   * exactly the same bytes (the same key).
+   * exactly the same bytes (the same key). With `etag` (`If-None-Match`) what did not change is
+   * `{ ok: false, status: 304 }`.
    */
   async request(
     method: Method,
     path: string,
     body?: unknown,
-    opts: { retrySafe?: boolean } = {},
+    opts: { retrySafe?: boolean; etag?: string } = {},
   ): Promise<ApiResult> {
     if (!path.startsWith('/')) throw new Error('path must start with /');
     if (opts.retrySafe) {
-      if (method !== 'POST') throw new Error('retrySafe is only for POST');
+      if (method !== 'POST' && method !== 'PATCH') {
+        throw new Error('retrySafe is only for POST and PATCH');
+      }
       const key = (body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
       if (typeof key !== 'string' || !IDEM_KEY_RE.test(key)) {
         throw new Error('retrySafe needs a body with a valid idempotencyKey');
@@ -132,6 +143,8 @@ export class CollabClient {
     const headers: Record<string, string> = {
       Authorization: `Bot ${this.#botKey}`,
       Accept: 'application/json',
+      'X-Collab-Client': this.#client,
+      ...(opts.etag !== undefined && { 'If-None-Match': opts.etag }),
     };
     const init: RequestInit = { method, headers };
     if (body !== undefined) {

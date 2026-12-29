@@ -62,15 +62,24 @@ export type InboxTicket = { displayId: string; title: string; status: string };
 
 export type InboxItem = {
   eventId: string;
-  ticketId: string;
-  projectId: string;
+  /** `null` for an item on a page that is no ticket (`pageId`), or about no page at all. */
+  ticketId: string | null;
+  projectId: string | null;
   reason: string;
   /** The comment that made the event, `null` for events without one. */
   messageId: string | null;
   summary: string;
   createdAt: string;
   ticket: InboxTicket | null;
+  /** With the workspace: the page (a ticket is one too), and where on it. */
+  pageId?: string;
+  threadId?: string;
+  blockId?: string;
+  /** `FYI`: news, nothing to do. */
+  intent?: string;
 };
+
+const PLACE = ['pageId', 'threadId', 'blockId', 'intent'] as const;
 
 function inboxTicketOf(v: unknown): InboxTicket | null {
   if (v === null) return null;
@@ -83,12 +92,26 @@ function inboxTicketOf(v: unknown): InboxTicket | null {
 function inboxItemOf(i: unknown): InboxItem {
   const it = isObj(i) ? i : {};
   const { eventId, ticketId, projectId, reason, messageId, summary, createdAt } = it;
-  if (!isStr(eventId) || !isStr(ticketId) || !isStr(projectId)) throw new ShapeError('inbox');
+  if (!isStr(eventId)) throw new ShapeError('inbox');
+  if (ticketId !== null && !isStr(ticketId)) throw new ShapeError('inbox');
+  if (projectId !== null && !isStr(projectId)) throw new ShapeError('inbox');
   if (!isStr(reason) || !isStr(summary) || !isStr(createdAt)) throw new ShapeError('inbox');
   if (messageId !== null && !isStr(messageId)) throw new ShapeError('inbox');
   if (!('ticket' in it)) throw new ShapeError('inbox');
   const ticket = inboxTicketOf(it.ticket);
-  return { eventId, ticketId, projectId, reason, messageId, summary, createdAt, ticket };
+  const place: Pick<InboxItem, (typeof PLACE)[number]> = {};
+  for (const k of PLACE) {
+    const v = it[k];
+    if (v === undefined) continue;
+    if (!isStr(v)) throw new ShapeError('inbox');
+    place[k] = v;
+  }
+  // The row of a page names the page where a ticket's names the ticket.
+  const tid = ticketId?.startsWith('pg_') ? null : ticketId;
+  return {
+    ...{ eventId, ticketId: tid, projectId, reason, messageId, summary, createdAt, ticket },
+    ...place,
+  };
 }
 
 /** One inbox page; `cursor` only when another page follows, so the watcher can page on. */

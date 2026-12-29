@@ -47,11 +47,11 @@ async function connect(answer: (call: Call) => Step = () => ({ status: 200, body
 }
 
 describe('MCP server', () => {
-  it('lists the eighteen tools, each with a description and an object input schema', async () => {
+  it('lists the 27 tools, each with a description and an object input schema', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(TOOLS).sort());
-    expect(tools).toHaveLength(18);
+    expect(tools).toHaveLength(27);
     for (const t of tools) {
       expect(t.description).toBe(TOOLS[t.name]!.description);
       expect(t.inputSchema.type).toBe('object');
@@ -60,7 +60,7 @@ describe('MCP server', () => {
 
   it('announces itself as collab with the package version', async () => {
     const { client } = await connect();
-    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.1.0' });
+    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.2.0' });
   });
 
   it('the instructions name the thread, the hand-over, the bans and the 409 rule', async () => {
@@ -157,7 +157,7 @@ describe('MCP server', () => {
 describe('remote tool set', () => {
   it('REMOTE_TOOLS is TOOLS minus upload_file plus the four remote-only tools', () => {
     const remoteOnly = ['set_my_webhook', 'attach_file', 'start_upload', 'finish_upload'];
-    expect(Object.keys(REMOTE_TOOLS)).toHaveLength(21);
+    expect(Object.keys(REMOTE_TOOLS)).toHaveLength(30);
     expect(REMOTE_TOOLS).not.toHaveProperty('upload_file');
     expect(REMOTE_TOOLS).toHaveProperty('who_am_i');
     expect(Object.keys(REMOTE_TOOLS).sort()).toEqual(
@@ -166,7 +166,7 @@ describe('remote tool set', () => {
     expect(REMOTE_TOOLS.attach_file).toBe(ATTACH_FILE);
     expect(REMOTE_TOOLS.start_upload).toBe(START_UPLOAD);
     expect(REMOTE_TOOLS.finish_upload).toBe(FINISH_UPLOAD);
-    expect(Object.keys(TOOLS)).toHaveLength(18);
+    expect(Object.keys(TOOLS)).toHaveLength(27);
     expect(TOOLS).toHaveProperty('upload_file');
     expect(TOOLS).toHaveProperty('who_am_i');
     for (const n of remoteOnly) expect(TOOLS).not.toHaveProperty(n);
@@ -269,7 +269,7 @@ describe('remote tool set', () => {
 
   it('REMOTE_NOTIFY_LINE is in REMOTE_INSTRUCTIONS once, right after the Session line; INSTRUCTIONS has no ping', () => {
     expect(REMOTE_NOTIFY_LINE).toBe(
-      '- For a notification with type "inbox.item", read ticketId with get_ticket_thread, handle it, then ack_inbox its eventId. A bot that runs on its own without a webhook checks its inbox about every 15 minutes with since (the time of its last check).',
+      '- For a notification with type "inbox.item" or "page.item", call get_action_context with target.pageId (or ticketId), handle it, then ack_inbox its eventId. "ticket.notice" means others closed, stopped or gave away your ticket: stop, unless it is still open and yours. "resume.needed" means a ticket or discussion stopped in a project you are responsible for: resume_turns, or leave it to a person. A bot that runs on its own without a webhook checks its inbox about every 15 minutes with since (the time of its last check).',
     );
     const lines = REMOTE_INSTRUCTIONS.split('\n');
     const session = lines.findIndex((l) => l.startsWith('- In a chat or coding session'));
@@ -289,7 +289,7 @@ describe('remote tool set', () => {
     }
   });
 
-  it('a server built with the remote options lists 21 tools, its instructions and version', async () => {
+  it('a server built with the remote options lists 30 tools, its instructions and version', async () => {
     const collab = new CollabClient({
       apiBase: BASE,
       botKey: KEY,
@@ -307,7 +307,7 @@ describe('remote tool set', () => {
     await client.connect(clientSide);
     open.push(client, server);
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(21);
+    expect(tools).toHaveLength(30);
     expect(tools.map((t) => t.name)).not.toContain('upload_file');
     for (const n of ['attach_file', 'start_upload', 'finish_upload', 'set_my_webhook']) {
       expect(tools.map((t) => t.name)).toContain(n);

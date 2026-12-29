@@ -4,11 +4,25 @@
 // `NOTIFY_MAX_PER_TICK` (decision 6, no ack; each event is notified once). A run's events are acked
 // only after it ends (exit, failure, timeout or could not start), never when `stop()` kills it;
 // a failed run is reported back (decision 15): `PATCH … NEEDS_HUMAN / RUN_FAILED` when the bot is
-// the assignee, else one comment keyed `watch:{eventId}:fail`.
+// the assignee, else one comment keyed `watch:{eventId}:fail` (in the thread the run was called to).
+//
+// The events of the workspace (0.2.0):
+// - an item on a page that is no ticket has no label that allows a run: the person is notified;
+// - `STATUS_CHANGED` means stop: unless the ticket is still open and the bot's own, its run is ended
+//   without a failure report, and what came before is no longer work;
+// - `TURN_LIMIT` starts a run that may only let the ticket go on, or leave it;
+// - `FYI` is news: acked where runs are allowed, otherwise left unread for the bot's own session.
 
 import type { CollabClient } from '../client.js';
-import { shownDisplayId } from '../ids.js';
-import { commentsPath, inboxAckPath, inboxPath, threadPath, ticketPath } from '../routes.js';
+import { isEntityId, shownDisplayId } from '../ids.js';
+import {
+  commentsPath,
+  inboxAckPath,
+  inboxPath,
+  pageCommentsPath,
+  threadPath,
+  ticketPath,
+} from '../routes.js';
 import {
   apiErrorCode,
   inboxItems,
@@ -20,7 +34,7 @@ import {
 import type { WatchBot, WatchConfig } from './config.js';
 import { redacting } from './host.js';
 import { childEnv, resolveCommand, type runChild } from './proc.js';
-import { buildRunPrompt, type RunTrigger } from './prompt.js';
+import { buildRunPrompt, TURN_LIMIT, type RunTrigger } from './prompt.js';
 import type { NotifiedState } from './state.js';
 import { pickWorkDir } from './workdir.js';
 
@@ -29,6 +43,8 @@ export const INBOX_MAX_PAGES = 10;
 /** `POST …/inbox/ack` takes 1–25 ids. */
 const ACK_BATCH = 25;
 const AUTO_RUN = 'AUTO_RUN';
+const NOTICE = 'STATUS_CHANGED';
+const OPEN: readonly string[] = ['OPEN', 'IN_PROGRESS'];
 /** Ack attempts on a network error or a 5xx, and the waits between them (as the client's). */
 const ACK_ATTEMPTS = 3;
 const ACK_RETRY_DELAYS_MS = [500, 1500] as const;
@@ -62,14 +78,20 @@ export type Watcher = {
 
 export const notifyText = (displayId: string): string => `#${displayId} 有人 @ 你，需要你手動處理`;
 
+export const PAGE_NOTIFY_TEXT = '有人在頁面上 @ 你，需要你手動處理';
+
 /** How many display ids the summary names. */
 const SUMMARY_NAMED = 3;
+
+/** What a page is called in the summary; `null` in `pending`. */
+const PAGE = '頁面';
 
 /** `有 N 張單需要你手動處理：A-1、A-2、A-3…` (the ellipsis only when some are left out). */
 export const notifySummaryText = (displayIds: string[]): string => {
   const named = displayIds.slice(0, SUMMARY_NAMED).join('、');
   const more = displayIds.length > SUMMARY_NAMED ? '…' : '';
-  return `有 ${displayIds.length} 張單需要你手動處理：${named}${more}`;
+  const unit = displayIds.includes(PAGE) ? '件事' : '張單';
+  return `有 ${displayIds.length} ${unit}需要你手動處理：${named}${more}`;
 };
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -83,6 +105,20 @@ const shownThread = (body: unknown): ThreadView => {
 const errText = (r: { status: number; body: unknown }) =>
   `${r.status} ${apiErrorCode(r.body) ?? 'UNKNOWN'}`;
 
+/** A run in flight: whose it is, how to end it, and whether a notice did. */
+type Run = {
+  bot: WatchBot;
+  abort: AbortController;
+  noticed: boolean;
+  /** What was unread when it began: a notice among it is no news. */
+  known: ReadonlySet<string>;
+  done: Promise<void>;
+};
+
+/** Is the ticket still this bot's to work on? */
+const isLive = (t: ThreadView, me: BotMe): boolean =>
+  t.assigneeId === me.botId && OPEN.includes(t.status);
+
 export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
   const log = redacting(
     cfg.bots.map((b) => b.key),
@@ -91,9 +127,8 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
   const baseEnv = deps.env ?? process.env;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   /** Notifications of the tick in progress; sent together when it ends. */
-  let pending: Array<{ displayId: string; eventIds: string[] }> = [];
-  const running = new Map<string, Promise<void>>();
-  const abort = new AbortController();
+  let pending: Array<{ displayId: string | null; eventIds: string[] }> = [];
+  const running = new Map<string, Run>();
   let stopped = false;
   let ticking = false;
 
@@ -150,9 +185,18 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     bot: WatchBot,
     me: BotMe,
     ticketId: string,
-    eventId: string,
+    trigger: RunTrigger & { eventId: string },
     text: string,
   ) {
+    const { eventId, threadId } = trigger;
+    const failed = { content: text, idempotencyKey: `watch:${eventId}:fail` };
+    // Called to a discussion on a part of the ticket: told there, and the ticket goes on.
+    if (threadId !== undefined && isEntityId('th', threadId)) {
+      const path = pageCommentsPath(ticketId);
+      const r = await client.request('POST', path, { threadId, ...failed }, { retrySafe: true });
+      log(`${bot.name}: ${r.ok ? 'commented' : `failure report refused: ${errText(r)}`}: ${text}`);
+      return;
+    }
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       const tr = await client.request('GET', threadPath(ticketId));
       if (!tr.ok) {
@@ -169,12 +213,7 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
             needsHumanReason: 'RUN_FAILED',
             note: text,
           })
-        : await client.request(
-            'POST',
-            commentsPath(ticketId),
-            { content: text, idempotencyKey: `watch:${eventId}:fail` },
-            { retrySafe: true },
-          );
+        : await client.request('POST', commentsPath(ticketId), failed, { retrySafe: true });
       if (r.ok) {
         log(
           `${bot.name}: #${t.displayId}: ${move ? 'moved to NEEDS_HUMAN' : 'commented'}: ${text}`,
@@ -212,7 +251,8 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     me: BotMe,
     t: ThreadView,
     eventIds: string[],
-    trigger: RunTrigger,
+    trigger: RunTrigger & { eventId: string },
+    run: Run,
   ) {
     const policy = t.runPolicy;
     const workDir = pickWorkDir(policy, bot.roots);
@@ -239,14 +279,16 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
           env: childEnv(baseEnv, bot, cfg, { allowPush: policy.allowPush, workDir }),
           stdin: buildRunPrompt(t, { handle: me.handle, role: me.role }, policy, workDir, trigger),
           timeoutMs: cfg.timeoutMin * 60_000,
-          signal: abort.signal,
+          signal: run.abort.signal,
         });
         if (stopped) {
           log(`${bot.name}: #${t.displayId}: stopped; its events stay un-acked`);
           return;
         }
-        failure = failureOf(r);
-        if (failure === null) log(`${bot.name}: #${t.displayId}: run ended: ok`);
+        failure = run.noticed ? null : failureOf(r);
+        if (run.noticed)
+          log(`${bot.name}: #${t.displayId}: run ended: the ticket is no longer its`);
+        else if (failure === null) log(`${bot.name}: #${t.displayId}: run ended: ok`);
       }
     }
     const client = deps.clientFor(bot);
@@ -255,7 +297,10 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
       const detail = failure.detail === undefined ? '' : ` (${failure.detail})`;
       log(`${bot.name}: #${t.displayId}: ${text}${detail}`);
       try {
-        await reportFailure(client, bot, me, t.ticketId, eventIds[0]!, text);
+        // One that only decides whether a stopped ticket goes on leaves it as it was.
+        if (trigger.reason !== TURN_LIMIT) {
+          await reportFailure(client, bot, me, t.ticketId, trigger, text);
+        }
       } catch (err) {
         // Still ack: an unreported failure must not turn into a new run every tick.
         log(`${bot.name}: #${t.displayId}: failure report failed: ${messageOf(err)}`);
@@ -264,13 +309,74 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     await ack(client, bot, me.companyId, eventIds);
   }
 
-  function start(bot: WatchBot, me: BotMe, t: ThreadView, eventIds: string[], trigger: RunTrigger) {
+  function start(
+    bot: WatchBot,
+    me: BotMe,
+    t: ThreadView,
+    eventIds: string[],
+    trigger: RunTrigger & { eventId: string },
+    known: ReadonlySet<string>,
+  ) {
+    const run: Run = {
+      bot,
+      known,
+      abort: new AbortController(),
+      noticed: false,
+      done: Promise.resolve(),
+    };
     // Deferred one microtask, so the entry is in `running` before the run can finish.
-    const p = Promise.resolve()
-      .then(() => runOne(bot, me, t, eventIds, trigger))
+    run.done = Promise.resolve()
+      .then(() => runOne(bot, me, t, eventIds, trigger, run))
       .catch((err: unknown) => log(`${bot.name}: #${t.displayId}: ${messageOf(err)}`))
       .finally(() => running.delete(t.ticketId));
-    running.set(t.ticketId, p);
+    running.set(t.ticketId, run);
+  }
+
+  /** The run of `ticketId` is going: a notice to its bot may end it. */
+  async function heed(
+    client: CollabClient,
+    me: BotMe,
+    ticketId: string,
+    run: Run,
+    group: InboxItem[],
+  ) {
+    const notices = group.filter((i) => i.reason === NOTICE && !run.known.has(i.eventId));
+    if (notices.length === 0 || run.noticed) return;
+    const r = await client.request('GET', threadPath(ticketId));
+    // A person who takes it into review does not stop the work on it.
+    const now = r.ok ? shownThread(r.body) : null;
+    if (now && (isLive(now, me) || (now.assigneeId === me.botId && now.status === 'REVIEW'))) {
+      await ack(
+        client,
+        run.bot,
+        me.companyId,
+        notices.map((i) => i.eventId),
+      );
+      return;
+    }
+    // Gone, closed, stopped or someone else's. When it cannot be read, the next tick asks again.
+    if (!r.ok && r.status !== 404 && r.status !== 403) return;
+    run.noticed = true;
+    run.abort.abort();
+  }
+
+  /**
+   * The unread items of an `AUTO_RUN` ticket, newest first, by what they ask for: `work` starts a
+   * run, `missed` is a question from before the bot was told to stop (for the person), and `over`
+   * needs nothing any more.
+   */
+  function sortOut(group: InboxItem[], live: boolean) {
+    const told = live ? -1 : group.findIndex((i) => i.reason === NOTICE);
+    const asks = (i: InboxItem) => i.reason !== NOTICE && i.intent !== 'FYI';
+    const now = (told === -1 ? group : group.slice(0, told)).filter(asks);
+    const before = told === -1 ? [] : group.slice(told).filter(asks);
+    const resumes = now[0]?.reason === TURN_LIMIT;
+    // A stop that newer work has overtaken is over; work older than the stop waits for its turn.
+    const isWork = (i: InboxItem) => (i.reason === TURN_LIMIT) === resumes;
+    const work = now.filter(isWork);
+    const missed = before.filter((i) => i.reason === 'MENTION');
+    const kept = new Set([...work, ...missed, ...(resumes ? now : [])]);
+    return { work, missed, over: group.filter((i) => !kept.has(i)) };
   }
 
   async function handleGroup(
@@ -280,7 +386,11 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     ticketId: string,
     group: InboxItem[],
   ) {
-    if (running.has(ticketId)) return;
+    const going = running.get(ticketId);
+    if (going) {
+      if (going.bot === bot) await heed(client, me, ticketId, going, group);
+      return;
+    }
     const fresh = group.filter((i) => !deps.state.has(i.eventId));
     // Every event here was notified already: no thread read every tick for them.
     if (fresh.length === 0) return;
@@ -302,24 +412,37 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
       return;
     }
     if (t.labels.includes(AUTO_RUN)) {
-      if (running.size < cfg.maxParallel && !stopped) {
-        // The inbox is newest first: the run is started by the ticket's newest event.
-        const trigger = { reason: group[0]!.reason, messageId: group[0]!.messageId };
-        start(
-          bot,
-          me,
-          t,
-          group.map((i) => i.eventId),
-          trigger,
-        );
+      const { work, missed, over } = sortOut(group, isLive(t, me));
+      const untold = missed.filter((i) => !deps.state.has(i.eventId)).map((i) => i.eventId);
+      if (untold.length > 0) pending.push({ displayId: t.displayId, eventIds: untold });
+      // Until the person was told, the notice stays: without it a mention would look like new work.
+      const done = untold.length > 0 ? [] : over.map((i) => i.eventId);
+      const [newest] = work;
+      if (!newest) {
+        await ack(client, bot, me.companyId, done);
+      } else if (running.size < cfg.maxParallel && !stopped) {
+        const { reason, messageId, threadId, eventId } = newest;
+        const trigger = { reason, messageId, eventId, ...(threadId !== undefined && { threadId }) };
+        const known = new Set(group.map((i) => i.eventId));
+        start(bot, me, t, [...work.map((i) => i.eventId), ...done], trigger, known);
       }
       return;
     }
-    pending.push({ displayId: t.displayId, eventIds: fresh.map((i) => i.eventId) });
+    notifyOf(t.displayId, fresh);
+  }
+
+  /** Tells the person of `fresh`; news alone is only remembered. */
+  function notifyOf(displayId: string | null, fresh: InboxItem[]) {
+    const eventIds = fresh.map((i) => i.eventId);
+    if (fresh.some((i) => i.reason !== NOTICE && i.intent !== 'FYI')) {
+      pending.push({ displayId, eventIds });
+    } else {
+      remember(eventIds, deps.now());
+    }
   }
 
   /**
-   * One toast per ticket, or one summary naming the first tickets when the tick found more than
+   * One toast per ticket or page, or one summary naming the first tickets when the tick found more than
    * `NOTIFY_MAX_PER_TICK` (every one is logged). Events are recorded as notified only after their
    * toast went out, so a failed toast is tried again on the next tick.
    */
@@ -336,14 +459,16 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
       remember(eventIds, deps.now());
     };
     if (due.length > NOTIFY_MAX_PER_TICK) {
-      const ids = due.map((d) => d.displayId);
-      log(`${ids.length} tickets need a human: ${ids.join(', ')}`);
+      const ids = due.map((d) => d.displayId ?? PAGE);
+      log(`${ids.length} tickets or pages need a human: ${ids.join(', ')}`);
       send(
         notifySummaryText(ids),
         due.flatMap((d) => d.eventIds),
       );
     } else {
-      for (const d of due) send(notifyText(d.displayId), d.eventIds);
+      for (const d of due) {
+        send(d.displayId === null ? PAGE_NOTIFY_TEXT : notifyText(d.displayId), d.eventIds);
+      }
     }
   }
 
@@ -353,14 +478,20 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     const me = await client.me();
     const groups = new Map<string, InboxItem[]>();
     for (const item of await readInbox(client, me.companyId)) {
-      const g = groups.get(item.ticketId);
+      const key = item.ticketId ?? item.pageId ?? item.eventId;
+      const g = groups.get(key);
       if (g) g.push(item);
-      else groups.set(item.ticketId, [item]);
+      else groups.set(key, [item]);
     }
-    for (const [ticketId, group] of groups) {
+    for (const [key, group] of groups) {
       if (stopped) return;
       try {
-        await handleGroup(client, bot, me, ticketId, group);
+        if (group[0]!.ticketId !== null) {
+          await handleGroup(client, bot, me, key, group);
+          continue;
+        }
+        const fresh = group.filter((i) => !deps.state.has(i.eventId));
+        if (fresh.length > 0) notifyOf(null, fresh);
       } catch (err) {
         log(`${bot.name}: ${messageOf(err)}`);
       }
@@ -368,7 +499,9 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
   }
 
   async function idle() {
-    while (running.size > 0) await Promise.allSettled([...running.values()]);
+    while (running.size > 0) {
+      await Promise.allSettled([...running.values()].map((r) => r.done));
+    }
   }
 
   return {
@@ -396,7 +529,7 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
     },
     async stop() {
       stopped = true;
-      abort.abort();
+      for (const run of running.values()) run.abort.abort();
       await idle();
     },
     idle,

@@ -2,13 +2,16 @@
 // `isEntityId` first, so nothing an agent passes can change the path (`../`, `?`, `#`); query
 // values are URL-encoded and omitted when absent.
 
-import { isEntityId, type EntityPrefix } from './ids.js';
+import { isDisplayId, isEntityId, type EntityPrefix } from './ids.js';
 
-const KINDS: Record<'co' | 'pj' | 'tk' | 'fl', string> = {
+const KINDS: Record<'co' | 'pj' | 'tk' | 'fl' | 'pg' | 'bk' | 'th', string> = {
   co: 'company',
   pj: 'project',
   tk: 'ticket',
   fl: 'file',
+  pg: 'page',
+  bk: 'block',
+  th: 'thread',
 };
 
 /** `s` when it is a valid `{prefix}_` id; the error names the kind, never the value. */
@@ -89,7 +92,13 @@ export const docContentPath = (cid: string, pid: string, fid: string): string =>
 
 export const ticketPath = (tid: string): string => ticket(tid);
 
-export type ThreadQuery = { cursor?: string; order?: 'asc' | 'desc'; filesCursor?: string };
+export type ThreadQuery = {
+  cursor?: string;
+  order?: 'asc' | 'desc';
+  filesCursor?: string;
+  /** '0' leaves the project guide out. */
+  guide?: '0';
+};
 
 export function threadPath(tid: string, q: ThreadQuery = {}): string {
   if (q.order !== undefined && q.order !== 'asc' && q.order !== 'desc') {
@@ -99,6 +108,7 @@ export function threadPath(tid: string, q: ThreadQuery = {}): string {
     ['cursor', q.cursor],
     ['order', q.order],
     ['filesCursor', q.filesCursor],
+    ['guide', q.guide],
   ]);
   return `${ticket(tid)}/thread${qs}`;
 }
@@ -125,3 +135,63 @@ export const inboxPath = (cid: string, cursor?: string, since?: string): string 
   ])}`;
 
 export const inboxAckPath = (cid: string): string => `${company(cid)}/inbox/ack`;
+
+// ---- pages (0.2.0) ------------------------------------------------------------------------------
+
+/** A page's id; a ticket of a company with the workspace is a page under its own id. */
+const pageOf = (id: string): string => (isEntityId('tk', id) ? id : valid('pg', id));
+const page = (id: string): string => `/pages/${pageOf(id)}`;
+const pagesOf = (cid: string): string => `/pages/companies/${valid('co', cid)}`;
+const idList = (ids: string[] | undefined): string | undefined =>
+  ids?.map((b) => valid('bk', b)).join(',');
+
+/** `target`: a ticket id or number, a page, or a block with the page it is on. */
+export function contextPath(target: string, pageId?: string): string {
+  const at = isDisplayId(target) || isEntityId('bk', target) ? target : pageOf(target);
+  return `/pages/context/${at}${query([['pageId', pageId && pageOf(pageId)]])}`;
+}
+
+export const outlinePath = (id: string, cursor?: string): string =>
+  `${page(id)}/outline${query([['cursor', cursor]])}`;
+
+export const blocksPath = (id: string, ids: string[]): string =>
+  `${page(id)}/blocks${query([['ids', idList(ids)]])}`;
+
+/** POST: change one block. */
+export const writeBlockPath = (id: string): string => `${page(id)}/blocks`;
+
+export const pageMarkdownPath = (id: string, q: { ids?: string[]; cursor?: string } = {}): string =>
+  `${page(id)}/markdown${query([
+    ['ids', idList(q.ids)],
+    ['cursor', q.cursor],
+  ])}`;
+
+export const pageCommentsPath = (id: string): string => `${page(id)}/comments`;
+
+/** `thid`: a thread, or `MAIN`, the discussion of the whole page. */
+export const threadResumePath = (id: string, thid: string): string =>
+  `${page(id)}/threads/${thid === 'MAIN' ? thid : valid('th', thid)}/resume`;
+
+/** POST: make a page. */
+export const projectPagesPath = (cid: string, pid: string): string =>
+  `${pagesOf(cid)}/projects/${valid('pj', pid)}/pages`;
+
+export const projectTreePath = (cid: string, pid: string): string =>
+  `${pagesOf(cid)}/projects/${valid('pj', pid)}/tree`;
+
+export const searchPath = (cid: string, q: string, cursor?: string): string =>
+  `${pagesOf(cid)}/search${query([
+    ['q', q],
+    ['cursor', cursor],
+  ])}`;
+
+export const pageFilesPath = (id: string): string => `/board/pages/${pageOf(id)}/files`;
+
+export const pageFilePath = (id: string, fid: string): string =>
+  `${pageFilesPath(id)}/${valid('fl', fid)}`;
+
+export const pageFileContentPath = (id: string, fid: string, offset = 0): string =>
+  `${pageFilePath(id, fid)}/content${query([['offset', offset > 0 ? String(offset) : undefined]])}`;
+
+export const pageFileConfirmPath = (id: string, fid: string): string =>
+  `${pageFilePath(id, fid)}/confirm`;

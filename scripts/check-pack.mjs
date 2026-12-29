@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 const ALLOWED = [
   /^package\.json$/,
   /^README\.md$/,
+  /^CHANGELOG\.md$/,
   /^LICENSE$/,
   /^SECURITY\.md$/,
   /^dist\/(?:[\w.-]+\/)*[\w.-]+\.js$/,

@@ -4,7 +4,7 @@
 // (`COLLAB_BOT_KEY`, `COLLAB_API_BASE`). stdout carries the MCP protocol only; every log line goes
 // to stderr.
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -21,6 +21,7 @@ import {
 } from './tools.js';
 import { rulesFor, ruleText } from './aiRules.js';
 import { cleanLine, inCorners, inParens } from './text.js';
+import { packageVersion } from './version.js';
 
 /** What the identity line puts before the bot's role, which the company's admins wrote. */
 export const ROLE_LABEL = 'Role (set by your company in collab):';
@@ -38,8 +39,11 @@ const REMOTE_SESSION_LINE =
 
 /** What a remote bot does with a webhook notification, and how a bot without a webhook polls. */
 export const REMOTE_NOTIFY_LINE =
-  '- For a notification with type "inbox.item", read ticketId with get_ticket_thread, handle it, ' +
-  'then ack_inbox its eventId. A bot that runs on its own without a webhook checks its inbox ' +
+  '- For a notification with type "inbox.item" or "page.item", call get_action_context with ' +
+  'target.pageId (or ticketId), handle it, then ack_inbox its eventId. "ticket.notice" means others ' +
+  'closed, stopped or gave away your ticket: stop, unless it is still open and yours. "resume.needed" means a ' +
+  'ticket or discussion stopped in a project you are responsible for: resume_turns, or leave it to ' +
+  'a person. A bot that runs on its own without a webhook checks its inbox ' +
   'about every 15 minutes with since (the time of its last check).';
 
 /** How a local session sees and hands back files. */
@@ -62,9 +66,17 @@ const REMOTE_ATTACHMENTS_LINE =
 export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
   const remote = surface === 'mcpRemote';
   return [
-    'You work on collab tickets as a bot, through these tools.',
+    'You work on collab tickets and pages as a bot, through these tools.',
     ...rulesFor(surface).map((r) => `- ${ruleText(r, surface)}`),
-    '- Before acting on a ticket, read it with get_ticket_thread. It includes the project guide and ' +
+    '- Start with get_action_context on the ticket, page or block: one call with the goal, what called ' +
+      'you, the project rules and what you may do now (allowedActions). When it answers NOT_FOUND for ' +
+      'a ticket, its company does not use the workspace yet: use get_ticket_thread.',
+    '- On a page read get_page_outline first, then only the blocks you need (get_blocks, or ' +
+      'get_page_markdown with block_ids). write_block changes one block with the version you read; ' +
+      'when the answer has applied: false your change waits for a person: do not send it again.',
+    '- When you were called in a discussion on a page or a block, answer there: post_comment with its ' +
+      'thread_id.',
+    '- get_ticket_thread gives the whole discussion of a ticket. It includes the project guide and ' +
       'the RunPolicy (the paths you may work in, and whether you may push). When guide.truncated is ' +
       'true, read the guide with read_file(guide.fileId, project_id); a long file comes in parts, ' +
       'read on with the offset its note gives. When the thread has a cursor, ' +
@@ -151,7 +163,7 @@ export async function localStartupInstructions(
 }
 
 /**
- * The tools the remote endpoint serves (21): every local tool except `upload_file` (it reads local
+ * The tools the remote endpoint serves (30): every local tool except `upload_file` (it reads local
  * disk), plus `set_my_webhook` (a cloud bot registers its own address and key) and the remote uploads
  * (`attach_file` sends a small file's bytes; `start_upload` and `finish_upload` frame a direct PUT).
  */
@@ -166,13 +178,6 @@ export const REMOTE_TOOLS: Record<string, Tool> = {
 const log = (message: string): void => {
   process.stderr.write(`[collab-mcp] ${message}\n`);
 };
-
-function packageVersion(): string {
-  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-    version?: unknown;
-  };
-  return typeof pkg.version === 'string' ? pkg.version : '0.0.0';
-}
 
 /** What `createServer` takes besides the client; each defaults to the local value. */
 export type ServerOptions = {

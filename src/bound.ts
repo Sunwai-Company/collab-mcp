@@ -15,7 +15,15 @@ export const RESULT_MAX_CHARS = 40_000;
 export const TRUNCATED_MARK = '\n\n…(truncated)';
 
 /** Keys whose string values are cut first. */
-const TIER1 = new Set(['content', 'summary', 'done', 'verified', 'remaining', 'risks']);
+const TIER1 = new Set([
+  'content',
+  'contentMarkdown',
+  'summary',
+  'done',
+  'verified',
+  'remaining',
+  'risks',
+]);
 /** Keys whose string values are cut only when tier 1 is not enough. */
 const TIER2 = new Set(['body', 'scope']);
 
@@ -137,4 +145,30 @@ export function boundedJson(body: unknown): string {
   if (at(0, 0).length > RESULT_MAX_CHARS) return JSON.stringify(fallback(b, full.length));
   const cap2 = largestFitting((c) => at(0, c).length, longest(b, null, TIER2));
   return at(0, cap2);
+}
+
+/**
+ * As many of `rows`, from the first on, as fit in what `answer(shown, rest)` makes of them; what
+ * `answer` makes of none when not even one fits.
+ */
+export function fitRows<T, A extends object>(rows: T[], answer: (shown: T[], rest: T[]) => A): A {
+  const at = (n: number) => answer(rows.slice(0, n), rows.slice(n));
+  if (JSON.stringify(at(rows.length)).length <= RESULT_MAX_CHARS) return at(rows.length);
+  let [lo, hi] = [0, rows.length - 1];
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (JSON.stringify(at(mid)).length <= RESULT_MAX_CHARS) lo = mid;
+    else hi = mid - 1;
+  }
+  return at(lo);
+}
+
+/** `answer` with as much of the start of `s` as fits, ending in `mark`. */
+export function cutToFit<T extends object>(
+  s: string,
+  answer: (part: string) => T,
+  { mark = TRUNCATED_MARK }: { mark?: string } = {},
+): T {
+  const part = (cap: number) => s.slice(0, keptOf(s, cap)) + (cap < s.length ? mark : '');
+  return answer(part(largestFitting((c) => JSON.stringify(answer(part(c))).length, s.length)));
 }

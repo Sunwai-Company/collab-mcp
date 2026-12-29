@@ -42,7 +42,16 @@ type FakeTicket = {
   runPolicy: { paths: string[]; allowPush: boolean } | null;
 };
 
-type Item = { eventId: string; ticketId: string; reason: string; messageId: string | null };
+type Item = {
+  eventId: string;
+  ticketId: string;
+  reason: string;
+  messageId: string | null;
+  threadId?: string;
+  intent?: string;
+  /** The key of the only bot whose inbox has it; absent: every bot's. */
+  to?: string;
+};
 
 type Write = { method: string; path: string; body: Record<string, unknown> };
 
@@ -77,16 +86,13 @@ function fakeServer(opts: { pageSize?: number; role?: string } = {}) {
     return t;
   };
   /** Newest first, as the server orders the inbox. */
-  const addEvent = (
-    e: number,
-    ticketN: number,
-    over: { reason?: string; messageId?: string | null } = {},
-  ) => {
+  const addEvent = (e: number, ticketN: number, over: Partial<Item> = {}) => {
     inbox.unshift({
       eventId: evid(e),
       ticketId: tid(ticketN),
-      reason: over.reason ?? 'MENTION',
-      messageId: over.messageId ?? null,
+      reason: 'MENTION',
+      messageId: null,
+      ...over,
     });
   };
 
@@ -122,12 +128,16 @@ function fakeServer(opts: { pageSize?: number; role?: string } = {}) {
     if (path === `/board/companies/${CID}/inbox` && call.method === 'GET') {
       inboxGets.push(url.search);
       const start = Number(url.searchParams.get('cursor') ?? '0');
-      const page = inbox.slice(start, start + pageSize).map((i, k) => {
+      const mine = inbox.filter((i) => !i.to || `Bot ${i.to}` === call.headers.authorization);
+      const page = mine.slice(start, start + pageSize).map((i, k) => {
         const t = tickets.get(i.ticketId); // gone: the server lists `ticket: null`
         return {
           eventId: i.eventId,
           reason: i.reason,
           ticketId: i.ticketId,
+          pageId: i.ticketId,
+          ...(i.threadId && { threadId: i.threadId }),
+          ...(i.intent && { intent: i.intent }),
           projectId: PID,
           messageId: i.messageId,
           triggeredBy: null,
@@ -153,6 +163,10 @@ function fakeServer(opts: { pageSize?: number; role?: string } = {}) {
       acked.push(ids);
       inbox = inbox.filter((i) => !ids.includes(i.eventId));
       return { status: 200, body: { acked: ids } };
+    }
+    if (/^\/pages\/tk_\w+\/comments$/.test(path)) {
+      writes.push({ method: call.method, path, body });
+      return { status: 201, body: { comment: {} } };
     }
     const m = /^\/board\/tickets\/(tk_\w+)(\/thread|\/comments)?$/.exec(path);
     const t = m ? tickets.get(m[1]!) : undefined;
@@ -904,6 +918,209 @@ describe('createWatcher', () => {
     await w.tick();
     expect(logs.length).toBeGreaterThan(0);
     expect(logs.join('\n')).not.toContain(KEY);
+  });
+});
+
+const TH = `th_${ulid(1)}`;
+const NOTICE = { reason: 'STATUS_CHANGED' };
+const LIMIT = { reason: 'TURN_LIMIT' };
+const ok: RunResult = { exitCode: 0, timedOut: false };
+
+describe('the events of the workspace', () => {
+  it('a mention on a page tells the person once and starts nothing', async () => {
+    const s = setup();
+    const page = `pg_${ulid(5)}`;
+    s.server.addEvent(1, 1, { ticketId: page });
+    s.server.addEvent(2, 1, { ticketId: page });
+    await s.watcher.tick();
+    await s.watcher.tick();
+    expect(s.notes).toEqual([['collab', '有人在頁面上 @ 你，需要你手動處理']]);
+    expect(s.r.specs).toEqual([]);
+    expect(s.server.acked).toEqual([]);
+    expect(s.server.threadGets).toEqual([]);
+  });
+
+  it('a mention in a thread on a block of an AUTO_RUN ticket starts a run that knows the thread', async () => {
+    const s = setup();
+    s.server.addTicket(1);
+    s.server.addEvent(1, 1, { threadId: TH });
+    await s.watcher.tick();
+    expect(s.r.specs[0]!.stdin).toContain(`觸發的討論串：${TH}`);
+    s.r.finish(0, { exitCode: 3, timedOut: false });
+    await s.watcher.idle();
+    // Its failure is told in that thread, and the ticket itself goes on.
+    expect(patches(s.server.writes)).toEqual([]);
+    expect(s.server.writes).toEqual([
+      {
+        method: 'POST',
+        path: `/pages/${tid(1)}/comments`,
+        body: {
+          threadId: TH,
+          content: '本機執行失敗：結束代碼 3',
+          idempotencyKey: `watch:${evid(1)}:fail`,
+        },
+      },
+    ]);
+    expect(s.server.acked).toEqual([[evid(1)]]);
+  });
+
+  it.each([
+    ['closed', { status: 'DONE' }],
+    ['given to another bot', { assigneeId: OTHER_ID }],
+  ])(
+    'a notice stops the run of a ticket that was %s: acked, no failure told',
+    async (_, change) => {
+      const s = setup();
+      const t = s.server.addTicket(1);
+      s.server.addEvent(1, 1);
+      await s.watcher.tick();
+      Object.assign(t, change);
+      s.server.addEvent(2, 1, NOTICE);
+      await s.watcher.tick();
+      expect(s.r.specs[0]!.signal!.aborted).toBe(true);
+      s.r.finish(0, { exitCode: null, timedOut: false });
+      await s.watcher.idle();
+      await s.watcher.tick();
+      expect(s.server.writes).toEqual([]);
+      expect(s.server.acked).toEqual([[evid(1)], [evid(2)]]);
+      expect(s.r.specs).toHaveLength(1);
+      expect(s.notes).toEqual([]);
+    },
+  );
+
+  it('a notice of a ticket that is still open and the bot’s own stops nothing', async () => {
+    const s = setup();
+    s.server.addTicket(1);
+    s.server.addEvent(1, 1);
+    await s.watcher.tick();
+    s.server.addEvent(2, 1, NOTICE);
+    await s.watcher.tick();
+    expect(s.r.specs[0]!.signal!.aborted).toBe(false);
+    s.r.finish(0, ok);
+    await s.watcher.idle();
+    await s.watcher.tick();
+    expect(s.server.acked.flat().sort()).toEqual([evid(1), evid(2)]);
+    expect(s.r.specs).toHaveLength(1);
+  });
+
+  it('a notice from before the run does not end it: a mention came after the ticket was taken away', async () => {
+    const s = setup();
+    s.server.addTicket(1, { assigneeId: OTHER_ID });
+    s.server.addEvent(1, 1, NOTICE);
+    s.server.addEvent(2, 1);
+    await s.watcher.tick();
+    await s.watcher.tick();
+    expect(s.r.specs).toHaveLength(1);
+    expect(s.r.specs[0]!.signal!.aborted).toBe(false);
+    s.server.addEvent(3, 1, NOTICE);
+    await s.watcher.tick();
+    expect(s.r.specs[0]!.signal!.aborted).toBe(true);
+  });
+
+  it('a person who moves the ticket to REVIEW does not end its run', async () => {
+    const s = setup();
+    const t = s.server.addTicket(1);
+    s.server.addEvent(1, 1);
+    await s.watcher.tick();
+    Object.assign(t, { status: 'REVIEW' });
+    s.server.addEvent(2, 1, NOTICE);
+    await s.watcher.tick();
+    expect(s.r.specs[0]!.signal!.aborted).toBe(false);
+  });
+
+  it('a notice to one bot leaves the run of the other on this computer alone', async () => {
+    const two: WatchBot = { ...BOT, name: 'claude', key: fakeKey('v') };
+    const s = setup({ cfg: { bots: [BOT, two], maxParallel: 2 } });
+    s.server.addTicket(1, { assigneeId: OTHER_ID });
+    s.server.addEvent(1, 1, { to: BOT.key });
+    await s.watcher.tick();
+    s.server.addEvent(2, 1, { ...NOTICE, to: two.key });
+    await s.watcher.tick();
+    expect(s.r.specs).toHaveLength(1);
+    expect(s.r.specs[0]!.signal!.aborted).toBe(false);
+  });
+
+  it('what came before the notice of a closed ticket is no work; what came after it is', async () => {
+    const s = setup();
+    s.server.addTicket(1, { status: 'DONE' });
+    s.server.addEvent(1, 1, { reason: 'ASSIGNED' });
+    s.server.addEvent(2, 1, NOTICE);
+    await s.watcher.tick();
+    await s.watcher.idle();
+    expect(s.r.specs).toEqual([]);
+    expect(s.server.acked.flat().sort()).toEqual([evid(1), evid(2)]);
+
+    s.server.addEvent(3, 1, NOTICE);
+    s.server.addEvent(4, 1);
+    await s.watcher.tick();
+    expect(s.r.specs).toHaveLength(1);
+  });
+
+  it('a mention from before the notice is shown to the person, not run and not lost', async () => {
+    const s = setup();
+    s.server.addTicket(1, { status: 'DONE' });
+    s.server.addEvent(1, 1);
+    s.server.addEvent(2, 1, NOTICE);
+    s.failNotifies(1);
+    for (let i = 0; i < 4; i += 1) await s.watcher.tick();
+    await s.watcher.idle();
+    expect(s.r.specs).toEqual([]);
+    expect(s.notes).toHaveLength(1);
+    expect(s.server.acked).toEqual([[evid(2)]]);
+    expect(s.server.inboxIds()).toEqual([evid(1)]);
+  });
+
+  it('an assignment before a change of status that leaves the ticket with the bot still runs', async () => {
+    const s = setup();
+    s.server.addTicket(1);
+    s.server.addEvent(1, 1, { reason: 'ASSIGNED' });
+    s.server.addEvent(2, 1, NOTICE);
+    await s.watcher.tick();
+    expect(s.r.specs).toHaveLength(1);
+    expect(s.r.specs[0]!.stdin).toContain('你被指派了這張單');
+  });
+
+  it('news without work (FYI) is acked on an AUTO_RUN ticket and never shown', async () => {
+    const s = setup();
+    s.server.addTicket(1);
+    s.server.addTicket(2, { labels: [] });
+    s.server.addEvent(1, 1, { reason: 'PROPOSAL', intent: 'FYI' });
+    s.server.addEvent(2, 2, { reason: 'PROPOSAL', intent: 'FYI' });
+    await s.watcher.tick();
+    await s.watcher.tick();
+    await s.watcher.idle();
+    expect(s.r.specs).toEqual([]);
+    expect(s.notes).toEqual([]);
+    expect(s.server.acked).toEqual([[evid(1)]]);
+    expect(s.server.threadGets).toHaveLength(2);
+  });
+
+  it('a stopped ticket starts a run that may only let it go on or leave it', async () => {
+    const s = setup();
+    s.server.addTicket(1, { status: 'NEEDS_HUMAN', assigneeId: OTHER_ID });
+    s.server.addEvent(1, 1, { reason: 'ASSIGNED' });
+    s.server.addEvent(2, 1, LIMIT);
+    await s.watcher.tick();
+    const prompt = s.r.specs[0]!.stdin;
+    expect(prompt).toContain('resume_turns');
+    expect(prompt).toContain(`resume:${evid(2)}`);
+    expect(prompt).not.toContain('upload_file');
+    // A failure is only logged: the ticket has stopped already.
+    s.r.finish(0, { exitCode: 1, timedOut: false });
+    await s.watcher.idle();
+    expect(s.server.writes).toEqual([]);
+    expect(s.logs.join('\n')).toContain('結束代碼 1');
+    // Only what the run was for.
+    expect(s.server.acked).toEqual([[evid(2)]]);
+  });
+
+  it('a stopped ticket without AUTO_RUN is shown to the person', async () => {
+    const s = setup();
+    s.server.addTicket(1, { labels: [], status: 'NEEDS_HUMAN' });
+    s.server.addEvent(1, 1, LIMIT);
+    await s.watcher.tick();
+    expect(s.r.specs).toEqual([]);
+    expect(s.notes).toHaveLength(1);
   });
 });
 

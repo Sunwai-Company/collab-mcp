@@ -1,18 +1,16 @@
-// The eighteen local tools; the remote endpoint serves twenty-one (no `upload_file`, plus the four
-// remote-only tools at the end of this file: `set_my_webhook`, `attach_file`, `start_upload`,
-// `finish_upload`, which `collab-mcp` never registers). Each one validates its arguments (ids
-// before any request, so nothing an agent passes reaches a URL unchecked), calls the Phase ② HTTP
-// API through `CollabClient`, and returns the server's JSON as text: a refused call comes back
-// verbatim with `isError`, so a 409 carries the latest ticket and the model rereads. `read_file`
-// also returns a small image as the image itself. The company id is the bot's own (`client.me()`);
-// handles are normalized before sending (decision 18).
+// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS` all that `collab-mcp`
+// registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
+// this file (`set_my_webhook`, `attach_file`, `start_upload`, `finish_upload`). Each one validates
+// its arguments (ids before any request, so nothing an agent passes reaches a URL unchecked), calls
+// the HTTP API through `CollabClient`, and returns the server's JSON as text: a refused call comes
+// back verbatim with `isError`, so a 409 carries the latest ticket and the model rereads. The company
+// id is the bot's own (`client.me()`); handles are normalized before sending (decision 18).
 
 import { randomUUID } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { z, type ZodRawShape } from 'zod';
+import { z } from 'zod';
 import type { ApiResult, CollabClient } from './client.js';
-import { boundedJson } from './bound.js';
 import {
   FILE_NAME_MAX,
   FILE_TYPES,
@@ -20,14 +18,14 @@ import {
   kindOf,
   MEDIA_MAX_BYTES,
   maxBytesFor,
+  PAGE_FILE_TYPES,
   SENT_STOP_CODES,
   TEXT_MAX_BYTES,
-  TICKET_STATUSES,
   UPLOAD_EXTENSIONS,
-  type FileExt,
   type FileKind,
+  type FileTypes,
 } from './config.js';
-import { isEntityId, type EntityPrefix } from './ids.js';
+import { fileTextPart, PAGE_TOOLS } from './pageTools.js';
 import {
   commentsPath,
   companyPath,
@@ -40,6 +38,10 @@ import {
   inboxPath,
   ME_PATH,
   MY_WEBHOOK_PATH,
+  pageCommentsPath,
+  pageFileConfirmPath,
+  pageFilePath,
+  pageFilesPath,
   participantsPath,
   projectPath,
   projectSettingsPath,
@@ -52,164 +54,48 @@ import {
   ticketsPath,
 } from './routes.js';
 import { compactTicketList, fileGet, uploadTicket } from './shapes.js';
+import {
+  ArgumentError,
+  blockId,
+  changed,
+  closing,
+  companyId,
+  cursor,
+  decisionOptions,
+  defined,
+  errorMessage,
+  handle,
+  handoff,
+  id,
+  inboxEventId,
+  ISO_MS,
+  keyOf,
+  labels,
+  MAIN_THREAD,
+  maxTurns,
+  normalizeHandle,
+  optionsOf,
+  pageId,
+  pageOrTicket,
+  projectId,
+  said,
+  settingsResult,
+  status,
+  text,
+  threadId,
+  threadOf,
+  ticketId,
+  tool,
+  toolResult,
+  version,
+  type Tool,
+  type ToolDeps,
+  type ToolResult,
+} from './toolBase.js';
 
-export type ToolResult = {
-  content: Array<
-    { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
-  >;
-  isError?: boolean;
-};
+const botEditMode = z.enum(['PROPOSAL_DIFF', 'DIRECT_WRITE_MARKED']).nullable().optional();
 
-export type ToolDeps = {
-  /** A fresh unique string; `post_comment` sends `mcp:` + it as the idempotency key. */
-  newKey(): string;
-  /** At most `maxBytes` bytes of a local file (`upload_file`). */
-  readFile(p: string, maxBytes: number): Promise<Uint8Array>;
-  /** The folder `upload_file` paths resolve in, and must stay inside. */
-  cwd(): string;
-};
-
-export type Tool = {
-  description: string;
-  input: ZodRawShape;
-  // The MCP SDK hands over arguments it has validated against `input`; `run` validates again,
-  // so a direct call is just as safe.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  run(client: CollabClient, args: any, deps: ToolDeps): Promise<ToolResult>;
-};
-
-/** Compact JSON, at most `RESULT_MAX_CHARS` characters (long text fields cut, see bound.ts). */
-const text = (body: unknown): ToolResult['content'] => [{ type: 'text', text: boundedJson(body) }];
-
-/** `ok` → the body as (bounded, compact) JSON; not ok → the server body verbatim with `isError`. */
-export function toolResult(r: ApiResult): ToolResult {
-  return r.ok ? { content: text(r.body) } : { content: text(r.body), isError: true };
-}
-
-/** A 202: saved, but the wider run scope waits; `pending` and `note` say so in front of the body. */
-function settingsResult(r: ApiResult): ToolResult {
-  if (!r.ok) return toolResult(r);
-  const body = r.body as { ask?: string[] };
-  if (r.status !== 202) return { content: text({ pending: false, ...body }) };
-  const who = (body.ask ?? []).map((h) => `@${h}`).join(', ');
-  const note =
-    'The run scope is wider than an Owner or Admin has confirmed, so it waits for one of ' +
-    `${who} to approve it in the project settings. Everything else in this call is saved.`;
-  return { content: text({ pending: true, note, ...body }) };
-}
-
-const toolError = (code: string, message: string): ToolResult => ({
-  content: text({ error: { code, message } }),
-  isError: true,
-});
-
-/** A bad argument, found before anything is sent: `INVALID_ARGUMENT`. */
-class ArgumentError extends Error {}
-
-const ID_KIND: Partial<Record<EntityPrefix, string>> = {
-  pj: 'project',
-  tk: 'ticket',
-  fl: 'file',
-};
-
-/** `v` when it is a valid `{prefix}_` id; the error names the kind, never the value. */
-function id(prefix: EntityPrefix, v: string): string {
-  if (!isEntityId(prefix, v)) throw new ArgumentError(`invalid ${ID_KIND[prefix] ?? prefix} id`);
-  return v;
-}
-
-/**
- * An inbox item's event id: `ev_…`, or the message id (`ms_…`) of the comment that made the row
- * (Phase ② writes a comment's inbox rows with `eventId = messageId`).
- */
-function inboxEventId(v: string): string {
-  if (!isEntityId('ev', v) && !isEntityId('ms', v)) throw new ArgumentError('invalid event id');
-  return v;
-}
-
-/** Phase ②'s handle normalization: trim, one leading `@` off, lower case. */
-export const normalizeHandle = (h: string): string => h.trim().replace(/^@/, '').toLowerCase();
-
-/** `o` without its `undefined` entries (`null` stays: it means "clear"). */
-function defined(o: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
-}
-
-/** `defined(o)`, refused before anything is sent when nothing is left. */
-function changed(o: Record<string, unknown>): Record<string, unknown> {
-  const changes = defined(o);
-  if (Object.keys(changes).length === 0) throw new ArgumentError('send at least one change');
-  return changes;
-}
-
-const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-function tool<S extends ZodRawShape>(
-  description: string,
-  input: S,
-  body: (
-    client: CollabClient,
-    args: z.infer<z.ZodObject<S>>,
-    deps: ToolDeps,
-  ) => Promise<ToolResult>,
-): Tool {
-  const schema = z.object(input);
-  return {
-    description,
-    input,
-    async run(client, args, deps) {
-      const parsed = schema.safeParse(args ?? {});
-      if (!parsed.success) return toolError('INVALID_ARGUMENT', z.prettifyError(parsed.error));
-      try {
-        return await body(client, parsed.data, deps);
-      } catch (err) {
-        const code = err instanceof ArgumentError ? 'INVALID_ARGUMENT' : 'CLIENT_ERROR';
-        return toolError(code, errorMessage(err));
-      }
-    },
-  };
-}
-
-/** Same shape as the board's `since`: ISO 8601 UTC with milliseconds. */
-const ISO_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-
-const companyId = async (client: CollabClient): Promise<string> =>
-  client.companyId ?? (await client.me()).companyId;
-
-// ---- argument schemas ---------------------------------------------------------------------------
-
-const projectId = z.string().describe('Project id (pj_…)');
-const ticketId = z.string().describe('Ticket id (tk_…)');
-const cursor = z.string().optional().describe('The cursor of the previous page, to read on');
-const handle = z.string().describe('A bot or member handle, with or without @');
-const version = z
-  .number()
-  .int()
-  .positive()
-  .describe("The ticket's current version (from get_ticket_thread); a stale one is a 409");
-const status = z.enum(TICKET_STATUSES);
-const labels = z
-  .array(z.string())
-  .optional()
-  .describe(
-    'All labels of the ticket. AUTO_RUN starts a local agent: only a bot responsible for the project may add it, inside a confirmed run scope and not on its own ticket',
-  );
-const maxTurns = z
-  .number()
-  .int()
-  .nullable()
-  .optional()
-  .describe('Bot comments in a row before a ticket stops for a person (1-20); null: the default');
-/** Free text that must say something: trimmed, at least one character (Phase ② trims too). */
-const said = () => z.string().trim().min(1);
-const handoff = z
-  .object({ done: said(), verified: said(), remaining: said(), risks: said() })
-  .describe('Hand-over note: what is done, what was verified, what remains, the risks');
-const closing = z
-  .array(z.object({ item: said(), evidence: said() }))
-  .describe(
-    'One { item, evidence } per acceptance item, to close the ticket (status DONE); item must equal the acceptance text exactly',
-  );
+export { normalizeHandle, toolResult, type Tool, type ToolDeps, type ToolResult };
 
 // ---- upload -------------------------------------------------------------------------------------
 
@@ -221,16 +107,48 @@ function inside(root: string, p: string): boolean {
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/** Where a file goes: a ticket or a page, its routes, and the types it takes. */
+type FileHome = {
+  uploads: string;
+  confirm: (fid: string) => string;
+  types: FileTypes;
+  /** The argument that names it, for `finish_upload`. */
+  arg: 'ticket_id' | 'page_id';
+};
+
+function homeOf(a: { ticket_id?: string; page_id?: string }): FileHome {
+  if ((a.ticket_id === undefined) === (a.page_id === undefined)) {
+    throw new ArgumentError('pass exactly one of ticket_id and page_id');
+  }
+  if (a.ticket_id !== undefined) {
+    const tid = id('tk', a.ticket_id);
+    const confirm = (fid: string) => confirmPath(tid, fid);
+    return { uploads: ticketFilesPath(tid), confirm, types: FILE_TYPES, arg: 'ticket_id' };
+  }
+  const page = pageOrTicket(a.page_id!);
+  const confirm = (fid: string) => pageFileConfirmPath(page, fid);
+  return { uploads: pageFilesPath(page), confirm, types: PAGE_FILE_TYPES, arg: 'page_id' };
+}
+
+/** The two arguments of every upload. */
+const HOME = {
+  ticket_id: ticketId.optional(),
+  page_id: pageId.optional().describe('Instead of ticket_id: a page (pg_…) you may change'),
+};
+
 /** The content type and kind of `fileName`, by extension; its length is checked too. */
-function typeOf(fileName: string): { contentType: string; kind: FileKind } {
+function typeOf(
+  fileName: string,
+  types: FileTypes = FILE_TYPES,
+): { contentType: string; kind: FileKind } {
   const ext = extname(fileName).toLowerCase();
-  if (!Object.hasOwn(FILE_TYPES, ext)) {
-    throw new ArgumentError(`only ${UPLOAD_EXTENSIONS.join(', ')} files can be uploaded`);
+  if (!Object.hasOwn(types, ext)) {
+    throw new ArgumentError(`only ${Object.keys(types).join(', ')} files can be uploaded`);
   }
   if ([...fileName].length > FILE_NAME_MAX) {
     throw new ArgumentError(`the file name is longer than ${FILE_NAME_MAX} characters`);
   }
-  const { contentType, kind } = FILE_TYPES[ext as FileExt];
+  const { contentType, kind } = types[ext]!;
   return { contentType, kind };
 }
 
@@ -241,8 +159,9 @@ function typeOf(fileName: string): { contentType: string; kind: FileKind } {
 export function checkBytes(
   fileName: string,
   data: Uint8Array,
+  types: FileTypes = FILE_TYPES,
 ): { contentType: string; kind: FileKind } {
-  const type = typeOf(fileName);
+  const type = typeOf(fileName, types);
   if (data.byteLength === 0) throw new ArgumentError('the file is empty');
   const max = maxBytesFor(type.kind);
   if (data.byteLength > max) throw new ArgumentError(`the file is larger than ${max} bytes`);
@@ -267,8 +186,7 @@ async function readLocal(deps: ToolDeps, p: string, maxBytes: number): Promise<U
 }
 
 /** POST the confirm; a repeated confirm is idempotent (READY → 200), so a 5xx or NETWORK is tried once more. */
-async function confirmUpload(client: CollabClient, tid: string, fid: string): Promise<ToolResult> {
-  const confirm = confirmPath(tid, fid);
+async function confirmUpload(client: CollabClient, confirm: string): Promise<ToolResult> {
   let done = await client.request('POST', confirm);
   if (!done.ok && (done.status === 0 || done.status >= 500)) {
     done = await client.request('POST', confirm);
@@ -277,14 +195,14 @@ async function confirmUpload(client: CollabClient, tid: string, fid: string): Pr
 }
 
 /** Request an upload, PUT the bytes to the presigned URL, confirm: the confirm's answer. */
-export async function uploadBytes(
+async function uploadBytes(
   client: CollabClient,
-  tid: string,
+  home: FileHome,
   fileName: string,
   contentType: string,
   data: Uint8Array,
 ): Promise<ToolResult> {
-  const req = await client.request('POST', ticketFilesPath(tid), {
+  const req = await client.request('POST', home.uploads, {
     fileName,
     sizeBytes: data.byteLength,
     contentType,
@@ -293,15 +211,15 @@ export async function uploadBytes(
   const up = uploadTicket(req.body);
   const put = await client.putPresigned(up.url, up.headers, data);
   if (!put.ok) return toolResult(put);
-  return confirmUpload(client, tid, up.fileId);
+  return confirmUpload(client, home.confirm(up.fileId));
 }
 
 async function uploadFile(
   client: CollabClient,
-  args: { path: string; ticket_id: string },
+  args: { path: string; ticket_id?: string; page_id?: string },
   deps: ToolDeps,
 ): Promise<ToolResult> {
-  const tid = id('tk', args.ticket_id);
+  const home = homeOf(args);
   const root = resolve(deps.cwd());
   const abs = resolve(root, args.path);
   if (abs === root || !inside(root, abs)) {
@@ -311,9 +229,9 @@ async function uploadFile(
   }
   const fileName = basename(abs);
   // One byte past the kind's limit is enough to see a file is too large.
-  const data = await readLocal(deps, abs, maxBytesFor(typeOf(fileName).kind) + 1);
-  const { contentType } = checkBytes(fileName, data);
-  return uploadBytes(client, tid, fileName, contentType, data);
+  const data = await readLocal(deps, abs, maxBytesFor(typeOf(fileName, home.types).kind) + 1);
+  const { contentType } = checkBytes(fileName, data, home.types);
+  return uploadBytes(client, home, fileName, contentType, data);
 }
 
 // ---- read_file ----------------------------------------------------------------------------------
@@ -332,8 +250,8 @@ function fromOffset(r: ApiResult, offset: number): ApiResult {
   return { ...r, body: { ...b, content: b.content.slice(start), offset: start } };
 }
 
-const VIEW_HINT = 'open view.url (valid for 1 hour)';
-const DOWNLOAD_HINT = 'open download.url (valid for 5 minutes)';
+const VIEW_HINT = 'open view.url (valid until view.expiresAt)';
+const DOWNLOAD_HINT = 'open download.url (valid until download.expiresAt)';
 
 /**
  * `read_file` after the file row: text through `/content` (read on with `offset`); an image of at
@@ -343,16 +261,15 @@ const DOWNLOAD_HINT = 'open download.url (valid for 5 minutes)';
 async function readFile(
   client: CollabClient,
   metaPath: string,
-  contentPath: string,
-  offset: number,
+  readText: () => Promise<ToolResult>,
 ): Promise<ToolResult> {
   const meta = await client.request('GET', metaPath);
   if (!meta.ok) return toolResult(meta);
   const { file, download, view } = fileGet(meta.body);
-  const kind = kindOf(file.contentType);
+  const kind = kindOf(file.contentType, PAGE_FILE_TYPES);
   // A type outside the table is left to the server's `/content` answer.
   if (kind === 'TEXT' || kind === null) {
-    return toolResult(fromOffset(await client.request('GET', contentPath), offset));
+    return readText();
   }
   let note: string;
   if (kind === 'IMAGE' && file.sizeBytes > INLINE_MAX_BYTES) {
@@ -372,7 +289,8 @@ async function readFile(
       note = `the image could not be fetched; ${hint}`;
     }
   } else {
-    note = `this file is ${kind === 'PDF' ? 'a pdf' : 'a video'}, not text; ${VIEW_HINT}`;
+    const what = { PDF: 'a pdf', VIDEO: 'a video', OFFICE: 'an Office file', AUDIO: 'sound' }[kind];
+    note = `this file is ${what}, not text; ${view === undefined ? DOWNLOAD_HINT : VIEW_HINT}`;
   }
   return { content: text(defined({ file, view, download, note })) };
 }
@@ -481,12 +399,29 @@ export const TOOLS: Record<string, Tool> = {
         .optional()
         .describe('For runners: RUN_FAILED. Otherwise send reason_code'),
       note: z.string().optional().describe('Why (stored as your comment)'),
+      question: z
+        .string()
+        .optional()
+        .describe('With NEEDS_HUMAN: what a person must decide, at most 500 characters'),
+      decision_options: decisionOptions,
+      acceptance_evidence: z
+        .array(z.object({ item_id: z.string(), evidence: said() }))
+        .optional()
+        .describe(
+          'With DONE, instead of closing: evidence for each acceptance item by its id (itemId in get_action_context)',
+        ),
+      acceptance_checks: z
+        .array(z.object({ item_id: z.string(), checked: z.boolean() }))
+        .optional()
+        .describe('Tick or untick acceptance items by id without closing the ticket'),
       scope: z.string().optional(),
       acceptance: z.array(z.string()).optional().describe('What must hold to close the ticket'),
       labels,
     },
     async (client, a) => {
       const path = ticketPath(id('tk', a.ticket_id));
+      const items = <T extends { item_id: string }>(list: T[] | undefined) =>
+        list?.map(({ item_id: itemId, ...rest }) => ({ itemId, ...rest }));
       const payload = defined({
         version: a.version,
         status: a.status,
@@ -499,6 +434,10 @@ export const TOOLS: Record<string, Tool> = {
         reasonCode: a.reason_code,
         needsHumanReason: a.needs_human_reason,
         note: a.note,
+        question: a.question,
+        decisionOptions: optionsOf(a.decision_options),
+        acceptanceEvidence: items(a.acceptance_evidence),
+        acceptanceChecks: items(a.acceptance_checks),
         scope: a.scope,
         acceptance: a.acceptance,
         labels: a.labels,
@@ -507,30 +446,9 @@ export const TOOLS: Record<string, Tool> = {
     },
   ),
 
-  resume_ticket: tool(
-    'Let a stopped (NEEDS_HUMAN) ticket go on, as a bot responsible for its project: give it to ' +
-      'someone else, with the reason. Not for a ticket you stopped yourself, and not when a person ' +
-      'has to decide (403 RESUME_NOT_ALLOWED). Bots may do this a few times until a person steps ' +
-      'in (then 409 RESUME_LIMIT_REACHED: wait for one).',
-    {
-      ticket_id: ticketId,
-      version,
-      next_assignee: handle,
-      reason: said().describe('What is settled and what to do next (stored as your comment)'),
-    },
-    async (client, a) => {
-      const payload = {
-        version: a.version,
-        status: 'IN_PROGRESS',
-        assignee: normalizeHandle(a.next_assignee),
-        note: a.reason,
-      };
-      return toolResult(await client.request('PATCH', ticketPath(id('tk', a.ticket_id)), payload));
-    },
-  ),
-
   post_comment: tool(
-    'Comment on a ticket. To hand the ticket over, also send next_assignee, the current version ' +
+    'Comment on a ticket (ticket_id) or a page (page_id); answer in the discussion you were ' +
+      'called in (thread_id), or start one on a block (block_id). To hand the ticket over, also send next_assignee, the current version ' +
       'and a handoff with all four fields (done, verified, remaining, risks). next_assignee hands ' +
       'over at once and keeps the status: to change status too (for example REVIEW), use ' +
       'update_ticket with status, assignee and handoff instead. A 409 carries the ' +
@@ -540,8 +458,12 @@ export const TOOLS: Record<string, Tool> = {
       'first and pass their ids in file_ids. Each comment you post counts as one turn toward the ' +
       "project's maxTurns (get_ticket_thread project.maxTurns).",
     {
-      ticket_id: ticketId,
+      ticket_id: ticketId.optional().describe('Ticket id (tk_…); this or page_id'),
+      page_id: pageId.optional().describe('Page id (pg_…), instead of ticket_id'),
+      thread_id: threadId.optional(),
+      block_id: blockId.optional().describe('Start a discussion on this block (bk_…)'),
       content: z.string(),
+      decision_options: decisionOptions,
       next_assignee: handle.optional(),
       version: version.optional(),
       handoff: handoff.optional(),
@@ -555,26 +477,50 @@ export const TOOLS: Record<string, Tool> = {
         .min(1)
         .max(5)
         .optional()
-        .describe('Ids (fl_…) of READY files of this ticket to attach, at most 5'),
+        .describe('Ids (fl_…) of READY files of this ticket or page to attach, at most 5'),
     },
     async (client, a, deps) => {
-      const path = commentsPath(id('tk', a.ticket_id));
+      if ((a.ticket_id === undefined) === (a.page_id === undefined)) {
+        throw new ArgumentError('pass exactly one of ticket_id and page_id');
+      }
+      if (a.thread_id && a.block_id) {
+        throw new ArgumentError('pass thread_id or block_id, not both');
+      }
+      const thread = a.thread_id && threadOf(a.thread_id);
+      const block = a.block_id && id('bk', a.block_id);
+      const inside = (thread !== undefined && thread !== MAIN_THREAD) || block !== undefined;
+      const onPage = a.ticket_id === undefined || inside;
+      if (onPage && (a.next_assignee ?? a.version ?? a.handoff) !== undefined) {
+        throw new ArgumentError(
+          'hand a ticket over in its own discussion: ticket_id, no thread_id',
+        );
+      }
+      const path =
+        a.ticket_id === undefined
+          ? pageCommentsPath(pageOrTicket(a.page_id!))
+          : (inside ? pageCommentsPath : commentsPath)(id('tk', a.ticket_id));
       const fileIds = a.file_ids?.map((f) => id('fl', f));
       const payload = defined({
         content: a.content,
+        threadId: onPage ? thread : undefined,
+        blockId: block,
+        decisionOptions: optionsOf(a.decision_options),
         nextAssignee: a.next_assignee === undefined ? undefined : normalizeHandle(a.next_assignee),
         version: a.version,
         handoff: a.handoff,
         fileIds,
-        idempotencyKey: `mcp:${a.idempotency_key ?? deps.newKey()}`,
+        idempotencyKey: keyOf(a.idempotency_key ?? deps.newKey()),
       });
       return toolResult(await client.request('POST', path, payload, { retrySafe: true }));
     },
   ),
 
   check_my_inbox: tool(
-    'List what needs this bot (mentions, assignments, hand-overs), newest first; only unread ' +
-      'items; ack_inbox removes an item. Pass `cursor` to read on, `since` to list only items ' +
+    'List what needs this bot, newest first; only unread items; ack_inbox removes an item. reason: ' +
+      'MENTION; ASSIGNED (also a hand-over); DECISION (a person decided what you asked); PROPOSAL ' +
+      '(what became of your proposal); STATUS_CHANGED (others closed, stopped or gave away your ' +
+      'ticket: stop, unless it is still open and yours); TURN_LIMIT (it stopped, and you may let it go on: ' +
+      'resume_turns). intent FYI: nothing to do. `paused`: you are stopped. Pass `cursor` to read on, `since` to list only items ' +
       'newer than that time.',
     {
       cursor,
@@ -643,6 +589,13 @@ export const TOOLS: Record<string, Tool> = {
         .nullable()
         .optional()
         .describe('The folders local agents may work in, and whether they may push; null: none'),
+      bot_edit_mode: botEditMode.describe(
+        'PROPOSAL_DIFF: a person decides about each change a bot makes to a page. DIRECT_WRITE_MARKED: it is written at once and marked. null: the default',
+      ),
+      scope_lock: z
+        .boolean()
+        .optional()
+        .describe('true: a bot changes only the blocks people gave it, and its own'),
       reason: z
         .string()
         .optional()
@@ -658,6 +611,8 @@ export const TOOLS: Record<string, Tool> = {
           paths: a.run_policy.paths,
           allowPush: a.run_policy.allow_push,
         },
+        botEditMode: a.bot_edit_mode,
+        scopeLock: a.scope_lock,
       });
       const path = projectPath(await companyId(client), pid);
       const payload = defined({ ...changes, reason: a.reason });
@@ -687,15 +642,19 @@ export const TOOLS: Record<string, Tool> = {
         .optional()
         .describe('An IANA name such as Asia/Taipei; null: the default'),
       new_project_max_turns: maxTurns,
+      new_project_bot_edit_mode: botEditMode.describe('What a new project starts with'),
     },
     async (client, a) => {
+      const defaults = defined({
+        maxTurns: a.new_project_max_turns,
+        botEditMode: a.new_project_bot_edit_mode,
+      });
       const payload = changed({
         name: a.name,
         palette: a.palette,
         theme: a.theme,
         timezone: a.timezone,
-        projectDefaults:
-          a.new_project_max_turns === undefined ? undefined : { maxTurns: a.new_project_max_turns },
+        projectDefaults: Object.keys(defaults).length > 0 ? defaults : undefined,
       });
       return toolResult(
         await client.request('PATCH', companyPath(await companyId(client)), payload),
@@ -726,8 +685,8 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   read_file: tool(
-    'Read a file: a ticket attachment (with ticket_id) or a project document such as the guide ' +
-      '(with project_id). Pass exactly one of the two. Text comes as text; a long file comes in ' +
+    'Read a file: a ticket attachment (with ticket_id), a file on a page (with page_id) or a ' +
+      'project document such as the guide (with project_id). Pass exactly one of the three. Text comes as text; a long file comes in ' +
       'parts: the note says which offset to read on from. An image of at most 3145728 bytes ' +
       'comes as the image itself; a larger image, a video or a pdf comes as its details and a ' +
       'view link to open.',
@@ -735,6 +694,7 @@ export const TOOLS: Record<string, Tool> = {
       file_id: z.string().describe('File id (fl_…)'),
       ticket_id: ticketId.optional(),
       project_id: projectId.optional(),
+      page_id: pageId.optional(),
       offset: z
         .number()
         .int()
@@ -743,37 +703,50 @@ export const TOOLS: Record<string, Tool> = {
         .describe('The character to start at (default 0), from the note of the previous part'),
     },
     async (client, a) => {
-      if ((a.ticket_id === undefined) === (a.project_id === undefined)) {
-        throw new ArgumentError('pass exactly one of ticket_id and project_id');
+      if ([a.ticket_id, a.project_id, a.page_id].filter((v) => v !== undefined).length !== 1) {
+        throw new ArgumentError('pass exactly one of ticket_id, page_id and project_id');
       }
       const fid = id('fl', a.file_id);
+      const from = a.offset ?? 0;
+      const textAt = (path: string) => async () =>
+        toolResult(fromOffset(await client.request('GET', path), from));
+      if (a.page_id !== undefined) {
+        const at = { pageId: pageOrTicket(a.page_id), fileId: fid };
+        return readFile(client, pageFilePath(at.pageId, fid), () =>
+          fileTextPart(client, { ...at, from }, (content, next) => ({
+            content,
+            offset: from,
+            nextOffset: next,
+            ...(next !== null && { note: `Not all of it: read on with offset: ${next}.` }),
+          })),
+        );
+      }
       if (a.ticket_id !== undefined) {
         const tid = id('tk', a.ticket_id);
-        return readFile(
-          client,
-          ticketFilePath(tid, fid),
-          ticketFileContentPath(tid, fid),
-          a.offset ?? 0,
-        );
+        return readFile(client, ticketFilePath(tid, fid), textAt(ticketFileContentPath(tid, fid)));
       }
       const pid = id('pj', a.project_id!); // before `me()`: a bad id sends nothing
       const cid = await companyId(client);
-      return readFile(client, docPath(cid, pid, fid), docContentPath(cid, pid, fid), a.offset ?? 0);
+      return readFile(client, docPath(cid, pid, fid), textAt(docContentPath(cid, pid, fid)));
     },
   ),
 
   upload_file: tool(
-    `Attach a local file to a ticket: ${UPLOAD_EXTENSIONS.join(', ')}. Text must be valid UTF-8 ` +
+    `Attach a local file to a ticket or a page: ${UPLOAD_EXTENSIONS.join(', ')}; a page (page_id) ` +
+      'also takes .csv, .json, .docx, .xlsx, .pptx, .mp3 and .m4a. ' +
+      `Text must be valid UTF-8 ` +
       `and at most ${TEXT_MAX_BYTES} bytes; images, video and pdf at most ${MEDIA_MAX_BYTES} ` +
       `bytes; a file name of at most ${FILE_NAME_MAX} characters. The path must be inside the ` +
       'working directory (or COLLAB_UPLOAD_ROOT). Then attach it to a comment with post_comment ' +
       'file_ids.',
     {
       path: z.string().describe('Path of the file, relative to the working directory'),
-      ticket_id: ticketId,
+      ...HOME,
     },
     uploadFile,
   ),
+
+  ...PAGE_TOOLS,
 };
 
 // ---- default dependencies -----------------------------------------------------------------------
@@ -876,17 +849,17 @@ const INLINE_MAX_BASE64 = Math.ceil(INLINE_MAX_BYTES / 3) * 4;
  * endpoint requests, PUTs and confirms it (at most `INLINE_MAX_BYTES`, so it fits a Lambda).
  */
 export const ATTACH_FILE: Tool = tool(
-  'Attach a file to a ticket by sending its bytes as base64: text (.txt, .md, .markdown), ' +
-    'images (.png, .jpg, .jpeg, .gif, .webp), video (.mp4, .webm, .mov) or .pdf, at most ' +
-    '3145728 bytes after decoding. For a larger file use start_upload, then finish_upload. ' +
+  'Attach a file to a ticket or a page by sending its bytes as base64: text (.txt, .md, ' +
+    '.markdown), images (.png, .jpg, .jpeg, .gif, .webp), video (.mp4, .webm, .mov) or .pdf; a ' +
+    'page (page_id) also takes .csv, .json, .docx, .xlsx, .pptx, .mp3 and .m4a. At most 3145728 bytes after decoding. For a larger file use start_upload, then finish_upload. ' +
     'Then attach it to a comment with post_comment file_ids.',
   {
-    ticket_id: ticketId,
+    ...HOME,
     file_name: z.string().describe('The file name, with its extension'),
     content_base64: z.string().describe('The file bytes, base64-encoded'),
   },
   async (client, a) => {
-    const tid = id('tk', a.ticket_id);
+    const home = homeOf(a);
     // Line breaks, spaces and tabs are dropped first; the cap is on what is left.
     const b64 = a.content_base64.replace(ASCII_SPACE_RE, '');
     const tooLarge = `the file is larger than ${INLINE_MAX_BYTES} bytes; use start_upload`;
@@ -898,8 +871,8 @@ export const ATTACH_FILE: Tool = tool(
     }
     const data = Buffer.from(b64, 'base64');
     if (data.byteLength > INLINE_MAX_BYTES) throw new ArgumentError(tooLarge);
-    const { contentType } = checkBytes(a.file_name, data);
-    return uploadBytes(client, tid, a.file_name, contentType, data);
+    const { contentType } = checkBytes(a.file_name, data, home.types);
+    return uploadBytes(client, home, a.file_name, contentType, data);
   },
 );
 
@@ -908,20 +881,20 @@ export const ATTACH_FILE: Tool = tool(
  * says how to make it; `finish_upload` confirms.
  */
 export const START_UPLOAD: Tool = tool(
-  'Start uploading a larger file to a ticket (images, video and pdf up to 52428800 bytes; text up ' +
+  'Start uploading a larger file to a ticket or a page (images, video and pdf up to 52428800 bytes; text up ' +
     'to 2097152): returns an upload URL. PUT the bytes there with exactly the returned headers, ' +
     'then call finish_upload.',
   {
-    ticket_id: ticketId,
+    ...HOME,
     file_name: z.string().describe('The file name, with its extension'),
     size_bytes: z.number().int().min(1).describe('The exact size of the file in bytes'),
   },
   async (client, a) => {
-    const tid = id('tk', a.ticket_id);
-    const { contentType, kind } = typeOf(a.file_name);
+    const home = homeOf(a);
+    const { contentType, kind } = typeOf(a.file_name, home.types);
     const max = maxBytesFor(kind);
     if (a.size_bytes > max) throw new ArgumentError(`the file is larger than ${max} bytes`);
-    const r = await client.request('POST', ticketFilesPath(tid), {
+    const r = await client.request('POST', home.uploads, {
       fileName: a.file_name,
       sizeBytes: a.size_bytes,
       contentType,
@@ -931,7 +904,7 @@ export const START_UPLOAD: Tool = tool(
     const next =
       'PUT the bytes to upload.url with exactly upload.headers (they are signed) and a ' +
       `Content-Length of exactly ${a.size_bytes}, before upload.expiresAt; then call ` +
-      `finish_upload with ticket_id and file_id ${fileId}.`;
+      `finish_upload with ${home.arg} and file_id ${fileId}.`;
     return { content: text({ ...(r.body as Record<string, unknown>), next }) };
   },
 );
@@ -940,6 +913,6 @@ export const START_UPLOAD: Tool = tool(
 export const FINISH_UPLOAD: Tool = tool(
   'Finish an upload started with start_upload, after your PUT succeeded: the file becomes READY. ' +
     'Then attach it to a comment with post_comment file_ids.',
-  { ticket_id: ticketId, file_id: z.string().describe('File id (fl_…) from start_upload') },
-  async (client, a) => confirmUpload(client, id('tk', a.ticket_id), id('fl', a.file_id)),
+  { ...HOME, file_id: z.string().describe('File id (fl_…) from start_upload') },
+  async (client, a) => confirmUpload(client, homeOf(a).confirm(id('fl', a.file_id))),
 );

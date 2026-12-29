@@ -33,7 +33,8 @@ export const WATCH_MAX_PARALLEL = 1;
 export const WATCH_RUN_TIMEOUT_MIN = 30;
 
 /** A file's kind: it decides the size limit and how `read_file` returns it. */
-export type FileKind = 'TEXT' | 'IMAGE' | 'VIDEO' | 'PDF';
+export type FileKind = 'TEXT' | 'IMAGE' | 'VIDEO' | 'PDF' | 'OFFICE' | 'AUDIO';
+export type FileTypes = Record<string, { contentType: string; kind: FileKind }>;
 
 /**
  * Allowed extensions (lower case), the content type each must be uploaded with and its kind: the
@@ -54,6 +55,27 @@ export const FILE_TYPES = {
   '.mov': { contentType: 'video/quicktime', kind: 'VIDEO' },
   '.pdf': { contentType: 'application/pdf', kind: 'PDF' },
 } as const satisfies Record<string, { contentType: string; kind: FileKind }>;
+
+/** What a page takes: the same, and tables, Office files and sound. The backend's table too. */
+export const PAGE_FILE_TYPES = {
+  ...FILE_TYPES,
+  '.csv': { contentType: 'text/csv', kind: 'TEXT' },
+  '.json': { contentType: 'application/json', kind: 'TEXT' },
+  '.docx': {
+    contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'OFFICE',
+  },
+  '.xlsx': {
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'OFFICE',
+  },
+  '.pptx': {
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    kind: 'OFFICE',
+  },
+  '.mp3': { contentType: 'audio/mpeg', kind: 'AUDIO' },
+  '.m4a': { contentType: 'audio/mp4', kind: 'AUDIO' },
+} as const satisfies FileTypes;
 
 export type FileExt = keyof typeof FILE_TYPES;
 
@@ -76,8 +98,8 @@ export const maxBytesFor = (kind: FileKind): number =>
   kind === 'TEXT' ? TEXT_MAX_BYTES : MEDIA_MAX_BYTES;
 
 /** The kind of the first table entry with this content type; null for any other type. */
-export function kindOf(contentType: string): FileKind | null {
-  const hit = Object.values(FILE_TYPES).find((t) => t.contentType === contentType);
+export function kindOf(contentType: string, types: FileTypes = FILE_TYPES): FileKind | null {
+  const hit = Object.values(types).find((t) => t.contentType === contentType);
   return hit ? hit.kind : null;
 }
 

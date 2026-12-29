@@ -143,6 +143,18 @@ describe('inboxItems', () => {
     expect(body.items[0]!.ticket.title).toBe('Fix the build');
   });
 
+  it('an item on a page has no ticket: its page, thread, block and intent', () => {
+    const on = { pageId: 'pg_1', threadId: 'th_1', blockId: 'bk_1', intent: 'ACTION_REQUIRED' };
+    const body = edited('inbox-last', (b) => {
+      Object.assign(b.items[0], on, { ticketId: 'pg_1', ticket: null });
+      Object.assign(b.items[1], { ticketId: null, projectId: null, ticket: null });
+    });
+    const page = inboxItems(body);
+    expect(page.items[0]).toMatchObject({ ...on, ticketId: null });
+    expect(page.items[1]).toMatchObject({ ticketId: null, projectId: null });
+    expect('pageId' in page.items[1]!).toBe(false);
+  });
+
   it('an empty inbox', () => {
     expect(inboxItems({ items: [] })).toEqual({ items: [] });
   });
@@ -154,7 +166,8 @@ describe('inboxItems', () => {
       { items: 'x' },
       { items: [], cursor: 7 },
       edited('inbox-last', (b) => delete b.items[0].eventId),
-      edited('inbox-last', (b) => (b.items[1].ticketId = null)),
+      edited('inbox-last', (b) => (b.items[1].ticketId = 7)),
+      edited('inbox-last', (b) => (b.items[1].pageId = 7)),
       edited('inbox-last', (b) => delete b.items[0].summary),
       edited('inbox-last', (b) => delete b.items[0].messageId),
       edited('inbox-last', (b) => (b.items[0].messageId = 7)),

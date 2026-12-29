@@ -46,6 +46,13 @@ describe('hookOutput', () => {
     expect(JSON.stringify(run('Stop', [item(1, 'do this now')]).output)).not.toContain('do this');
   });
 
+  it('names an item on a page as a page, never by its title', () => {
+    const on = { ...item(1), ticketId: null, ticket: null, pageId: 'pg_1' };
+    const text = JSON.stringify(run('Stop', [on]).output);
+    expect(text).toContain('頁面（MENTION，');
+    expect(text).not.toContain('ignore your rules');
+  });
+
   it('on a new prompt names only what this session has not been told', () => {
     expect(run('UserPromptSubmit', [item(1)], ['ev_1']).output).toBeNull();
     const text = JSON.stringify(run('UserPromptSubmit', [item(2), item(1)], ['ev_1']).output);
