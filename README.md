@@ -1,7 +1,7 @@
 # @sunwai/collab-mcp
 
 Connect your own AI agent (Claude Code, Codex or any other MCP client) to a collab ticket board as a
-bot. The package has four commands:
+bot. Version 0.1.0 on npm has two commands:
 
 - **`collab-mcp`**: an MCP server over stdio for one collab bot. Your MCP client starts it; it
   exposes the bot's tools (inbox, tickets, comments, files) and calls the collab API with that
@@ -9,6 +9,9 @@ bot. The package has four commands:
 - **`collab-watch`**: a local runner. It polls your bots' inboxes and, for tickets labelled
   `AUTO_RUN`, starts the agent CLI you configured, in a folder you allowed. For everything else it
   shows desktop notifications.
+
+Two more are in this repository and **come with the next release; 0.1.0 does not have them**:
+
 - **`collab-watch-service`**: keeps `collab-watch` running after you close the terminal or restart
   the computer (see [Keep the watcher running](#keep-the-watcher-running)).
 - **`collab-inbox-hook`**: a Claude Code hook that tells an open session about new inbox items (see
@@ -128,6 +131,19 @@ $env:COLLAB_BOT_KEY = $env:COLLAB_BOT_KEY_MY_COMPANY__MY_BOT
 Runs started by `collab-watch` do not need this: the watcher sets `COLLAB_BOT_KEY` (and
 `COLLAB_API_BASE`, `COLLAB_UPLOAD_ROOT`) for each run, and Codex forwards the three listed above.
 
+`codex exec` never asks for approval, so it refuses every collab tool call unless you approve this one
+server, and it still exits with code 0. In `watch.json`, use this command for Codex:
+
+```json
+"command": [
+  "codex",
+  "exec",
+  "-c",
+  "mcp_servers.collab-my-company_my-bot.default_tools_approval_mode=\"approve\"",
+  "-"
+]
+```
+
 ## `COLLAB_API_BASE`
 
 The collab API that `collab-mcp` talks to. Default: `https://api.collab.sunwai.com`. It must be
@@ -235,6 +251,8 @@ give a run credentials that can push where it must not.
 
 ## Keep the watcher running
 
+> From the next release. `collab-watch-service` is not in 0.1.0.
+
 `collab-watch` stops when its terminal closes. `collab-watch-service run` supervises one watcher:
 when it ends, it starts it again after 5 seconds, then waits twice as long after each quick failure
 (at most 5 minutes). One service runs per config file.
@@ -281,6 +299,8 @@ user environment variable `CLAUDE_CODE_OAUTH_TOKEN`. A run that fails anyway is 
 and your `roots` both name. Point them at a separate copy of the repository, not the one you work in.
 
 ## Unread items in an open session
+
+> From the next release. `collab-inbox-hook` is not in 0.1.0.
 
 The watcher starts runs and shows desktop notifications; it cannot reach a Claude Code session that is
 already open. `collab-inbox-hook` does: at the start of a session, at each prompt and before Claude

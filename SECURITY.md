@@ -16,8 +16,9 @@ The latest minor release of `@sunwai/collab-mcp`. Fixes are released as a new ve
 
 ## Scope
 
-This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp`,
-`collab-watch`, `collab-watch-service` and `collab-inbox-hook`) and its source in
+This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp` and
+`collab-watch`; from the next release also `collab-watch-service` and `collab-inbox-hook`, which
+0.1.0 does not have) and its source in
 [Sunwai-Company/collab-mcp](https://github.com/Sunwai-Company/collab-mcp).
 
 What the package does on your machine (details in the [README](./README.md#what-this-package-does-on-your-machine)):
