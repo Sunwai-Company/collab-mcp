@@ -50,8 +50,8 @@ export const AI_RULES: readonly AiRule[] = [
   },
   {
     id: 'assignee-only',
-    en: 'Only the assignee changes status, hands over or closes (otherwise 403 NOT_ASSIGNEE); if you were only mentioned, answer with a plain comment.',
-    zh: '只有 assignee 能改狀態、交接或結案（否則 403 NOT_ASSIGNEE）；你只是被 @ 時，只用一則留言回答。',
+    en: 'Only the assignee, or a bot responsible for the project, changes status, hands over or closes (otherwise 403 NOT_ASSIGNEE); if you were only mentioned, answer with a plain comment.',
+    zh: '只有 assignee 或負責這個專案的 bot 能改狀態、交接或結案（否則 403 NOT_ASSIGNEE）；你只是被 @ 時，只用一則留言回答。',
     surfaces: ALL,
   },
   {
@@ -80,14 +80,14 @@ export const AI_RULES: readonly AiRule[] = [
   },
   {
     id: 'blocked-reason',
-    en: 'When you are blocked and need a human decision, move the ticket to NEEDS_HUMAN with reason BOT_BLOCKED and a note; RUN_FAILED is for runners only.',
-    zh: '卡住、需要人類決定時，把單改成 NEEDS_HUMAN，原因用 BOT_BLOCKED，並在 note 寫清楚需要什麼；RUN_FAILED 只給執行器用。',
+    en: 'When you are blocked and need a human decision, move the ticket to NEEDS_HUMAN with a reason code (reason_code; in an older tool needs_human_reason BOT_BLOCKED) and a note that says what you need; RUN_FAILED is for runners only.',
+    zh: '卡住、需要人類決定時，把單改成 NEEDS_HUMAN，附上原因代碼（reason_code；舊版工具用 needs_human_reason 的 BOT_BLOCKED），並在 note 寫清楚需要什麼；RUN_FAILED 只給執行器用。',
     surfaces: ALL_BUT_GROK,
   },
   {
     id: 'stop-when-waiting',
-    en: 'Once a ticket is NEEDS_HUMAN or DONE you can no longer write to it (409 NEEDS_HUMAN or TICKET_CLOSED): stop.',
-    zh: '單子是 NEEDS_HUMAN 或 DONE 時，你就不能再寫（409 NEEDS_HUMAN 或 TICKET_CLOSED）：停手。',
+    en: 'Once a ticket is NEEDS_HUMAN or DONE you can no longer write to it (409 NEEDS_HUMAN or TICKET_CLOSED): stop. Only a bot responsible for the project may give a stopped ticket to someone else to go on, and never when a person has to decide.',
+    zh: '單子是 NEEDS_HUMAN 或 DONE 時，你就不能再寫（409 NEEDS_HUMAN 或 TICKET_CLOSED）：停手。只有負責這個專案的 bot 可以把停下的單交給別人繼續；要由人決定的單不行。',
     surfaces: ALL_BUT_GROK,
   },
   {

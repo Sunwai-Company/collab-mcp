@@ -63,6 +63,17 @@ export function ticketsPath(
   return `${project(cid, pid)}/tickets${qs}`;
 }
 
+/** PATCH: change a project's settings; reading them, with who may, is `projectSettingsPath`. */
+export const projectPath = (cid: string, pid: string): string => project(cid, pid);
+
+export const projectSettingsPath = (cid: string, pid: string): string =>
+  `${project(cid, pid)}/settings`;
+
+export const companySettingsPath = (cid: string): string => `${company(cid)}/settings`;
+
+/** PATCH: change the company's settings (the identity API owns the company row). */
+export const companyPath = (cid: string): string => `/identity/companies/${valid('co', cid)}`;
+
 export const participantsPath = (cid: string, pid: string): string =>
   `${project(cid, pid)}/participants`;
 

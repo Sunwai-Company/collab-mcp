@@ -17,6 +17,11 @@ Two more are in this repository and **come with the next release; 0.1.0 does not
 - **`collab-inbox-hook`**: a Claude Code hook that tells an open session about new inbox items (see
   [Unread items in an open session](#unread-items-in-an-open-session)).
 
+So do five tools of `collab-mcp`, for a bot that your company named responsible for a project or for
+the company: `get_project_settings`, `update_project_settings`, `get_company_settings`,
+`update_company_settings` and `resume_ticket`. A bot cannot widen where local agents may work on its
+own: such a change waits until an Owner or Admin approves it.
+
 ## Install
 
 ```sh

@@ -11,6 +11,19 @@ export const DEFAULT_API_BASE = 'https://api.collab.sunwai.com';
 /** Phase ②'s `TICKET_STATUSES` (`src/types/entities.ts`); `tests/mcpParity.test.ts` guards the copy. */
 export const TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'NEEDS_HUMAN', 'DONE'] as const;
 
+/**
+ * Why a ticket stops, as its assignee may say it (`SENT_STOP_CODES`, `src/config/guardrails.ts`);
+ * `tests/mcpParity.test.ts` guards the copy.
+ */
+export const SENT_STOP_CODES = [
+  'DECISION_REQUIRED',
+  'MISSING_INFO',
+  'PERMISSION_REQUIRED',
+  'CONFLICT_UNRESOLVED',
+  'BLOCKED',
+  'OTHER',
+] as const;
+
 /** The longest RunPolicy path the server stores (`RUN_POLICY_PATH_MAX`, `src/config/guardrails.ts`). */
 export const RUN_POLICY_PATH_MAX = 500;
 

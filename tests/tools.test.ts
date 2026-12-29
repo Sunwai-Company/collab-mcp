@@ -55,6 +55,11 @@ const EXPECTED_TOOLS = [
   'read_file',
   'upload_file',
   'who_am_i',
+  'get_project_settings',
+  'update_project_settings',
+  'get_company_settings',
+  'update_company_settings',
+  'resume_ticket',
 ];
 
 type Answer = (call: Call) => Step;
@@ -164,7 +169,7 @@ async function runRemote(
 }
 
 describe('TOOLS', () => {
-  it('has exactly the thirteen collab tools, each with a description', () => {
+  it('has exactly the eighteen collab tools, each with a description', () => {
     expect(Object.keys(TOOLS).sort()).toEqual([...EXPECTED_TOOLS].sort());
     for (const t of Object.values(TOOLS)) expect(t.description.length).toBeGreaterThan(10);
   });
@@ -185,7 +190,7 @@ describe('TOOLS', () => {
 
   it('update_ticket has the agreed description and field descriptions', () => {
     expect(TOOLS.update_ticket!.description).toBe(
-      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs needs_human_reason and a note: use BOT_BLOCKED; RUN_FAILED is set by runners. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word. To hand over and change status together (for example REVIEW for a reviewer), send status, assignee and handoff in this one call: once you have handed over you are no longer the assignee and cannot change status. A 409 carries the latest ticket.',
+      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee, or a bot responsible for the project, may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word; a bot that set the scope or acceptance itself cannot close it. To hand over and change status together (for example REVIEW for a reviewer), send status, assignee and handoff in this one call: once you have handed over you are no longer the assignee and cannot change status. A 409 carries the latest ticket.',
     );
     const schema = z.toJSONSchema(z.object(TOOLS.update_ticket!.input)) as {
       properties: Record<string, { description?: string }>;
@@ -194,8 +199,9 @@ describe('TOOLS', () => {
       'One { item, evidence } per acceptance item, to close the ticket (status DONE); item must equal the acceptance text exactly',
     );
     expect(schema.properties.needs_human_reason!.description).toBe(
-      'BOT_BLOCKED when you need a person; RUN_FAILED is set by runners',
+      'For runners: RUN_FAILED. Otherwise send reason_code',
     );
+    expect(schema.properties.reason_code!.description).toContain('DECISION_REQUIRED');
   });
 });
 
@@ -232,7 +238,7 @@ describe('who_am_i and set_my_webhook', () => {
 
   it('who_am_i has the agreed description and no arguments', () => {
     expect(TOOLS.who_am_i!.description).toBe(
-      'Who you are in collab: your handle, name, role, projects and, for a cloud bot, the webhook registered for you.',
+      'Who you are in collab: your handle, name, role, projects, what you are responsible for (responsibleFor: the company, and which projects) and, for a cloud bot, the webhook registered for you.',
     );
     expect(Object.keys(TOOLS.who_am_i!.input)).toEqual([]);
   });
@@ -385,6 +391,159 @@ describe('who_am_i and set_my_webhook', () => {
     const r = await REMOTE_TOOLS.set_my_webhook!.run(s.client, { url: 'nope' }, deps());
     expect(r.isError).toBe(true);
     expect(s.api()).toHaveLength(0);
+  });
+});
+
+describe('settings', () => {
+  const SETTINGS = `/board/companies/${CID}/projects/${PID}/settings`;
+
+  it('get_project_settings and get_company_settings read their settings', async () => {
+    const body = { settings: { name: 'Web' }, mayChange: ['name'] };
+    const p = await run('get_project_settings', { project_id: PID }, () => ({ status: 200, body }));
+    expect(json(p.r)).toEqual(body);
+    expect(p.api().map((c) => [c.method, path(c)])).toEqual([['GET', SETTINGS]]);
+    const c = await run('get_company_settings', {}, () => ({ status: 200, body }));
+    expect(json(c.r)).toEqual(body);
+    expect(c.api().map((x) => [x.method, path(x)])).toEqual([
+      ['GET', `/board/companies/${CID}/settings`],
+    ]);
+  });
+
+  it('update_project_settings sends only what is given, null included', async () => {
+    const answer = () => ({ status: 200, body: { project: { name: 'Web' } } });
+    const args = { project_id: PID, max_turns: 20, run_policy: null };
+    const { r, api } = await run('update_project_settings', args, answer);
+    expect(json(r)).toEqual({ pending: false, project: { name: 'Web' } });
+    expect(api().map((c) => [c.method, path(c)])).toEqual([
+      ['PATCH', `/board/companies/${CID}/projects/${PID}`],
+    ]);
+    expect(sent(api()[0])).toEqual({ maxTurns: 20, runPolicy: null });
+  });
+
+  it('a wider run scope: pending, and who can approve it', async () => {
+    const body = { project: {}, pendingRunScope: { reason: 'the API too' }, ask: ['mei'] };
+    const { r, api } = await run(
+      'update_project_settings',
+      {
+        project_id: PID,
+        name: 'Web',
+        description: 'x',
+        run_policy: { paths: ['C:/work'], allow_push: true },
+        reason: 'the API too',
+      },
+      () => ({ status: 202, body }),
+    );
+    expect(json(r)).toEqual({
+      pending: true,
+      note: 'The run scope is wider than an Owner or Admin has confirmed, so it waits for one of @mei to approve it in the project settings. Everything else in this call is saved.',
+      ...body,
+    });
+    expect(r.isError).toBeUndefined();
+    expect(sent(api()[0])).toEqual({
+      name: 'Web',
+      description: 'x',
+      runPolicy: { paths: ['C:/work'], allowPush: true },
+      reason: 'the API too',
+    });
+  });
+
+  it('a refusal comes back as it is, with whom to ask', async () => {
+    const body = { error: { code: 'NOT_RESPONSIBLE', message: 'no' }, ask: ['mei'] };
+    const refuse = () => ({ status: 403, body });
+    const p = await run('update_project_settings', { project_id: PID, max_turns: 3 }, refuse);
+    expect(p.r.isError).toBe(true);
+    expect(json(p.r)).toEqual(body);
+    const c = await run('update_company_settings', { name: 'x' }, refuse);
+    expect(c.r.isError).toBe(true);
+  });
+
+  it('update_company_settings', async () => {
+    const args = {
+      name: 'Acme',
+      palette: 'jade',
+      theme: 'dark',
+      timezone: 'Asia/Taipei',
+      new_project_max_turns: 10,
+    };
+    const { api } = await run('update_company_settings', args);
+    expect(api().map((c) => [c.method, path(c)])).toEqual([
+      ['PATCH', `/identity/companies/${CID}`],
+    ]);
+    expect(sent(api()[0])).toEqual({
+      name: 'Acme',
+      palette: 'jade',
+      theme: 'dark',
+      timezone: 'Asia/Taipei',
+      projectDefaults: { maxTurns: 10 },
+    });
+    const one = await run('update_company_settings', { timezone: null });
+    expect(sent(one.api()[0])).toEqual({ timezone: null });
+  });
+
+  it('nothing to change, or a bad project id: refused before anything is sent', async () => {
+    for (const [name, args] of [
+      ['update_project_settings', { project_id: PID }],
+      ['update_project_settings', { project_id: PID, reason: 'why' }],
+      ['update_project_settings', { project_id: '../x', name: 'x' }],
+      ['get_project_settings', { project_id: 'pj_?' }],
+      ['update_company_settings', {}],
+    ] as const) {
+      const { r, api } = await run(name, args);
+      expect(json(r)).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } });
+      expect(api()).toEqual([]);
+    }
+  });
+});
+
+describe('a responsible bot and tickets', () => {
+  it('resume_ticket gives a stopped ticket to another, with the reason', async () => {
+    const { api } = await run('resume_ticket', {
+      ticket_id: TID,
+      version: 4,
+      next_assignee: '@Codex',
+      reason: 'The scope is clear now.',
+    });
+    expect(api().map((c) => [c.method, path(c)])).toEqual([['PATCH', `/board/tickets/${TID}`]]);
+    expect(sent(api()[0])).toEqual({
+      version: 4,
+      status: 'IN_PROGRESS',
+      assignee: 'codex',
+      note: 'The scope is clear now.',
+    });
+    const blank = { ticket_id: TID, version: 4, next_assignee: 'codex', reason: ' ' };
+    expect(json((await run('resume_ticket', blank)).r)).toMatchObject({
+      error: { code: 'INVALID_ARGUMENT' },
+    });
+  });
+
+  it('update_ticket sends reason_code, scope, acceptance and labels', async () => {
+    const { api } = await run('update_ticket', {
+      ticket_id: TID,
+      version: 4,
+      status: 'NEEDS_HUMAN',
+      reason_code: 'MISSING_INFO',
+      note: 'Which account?',
+      scope: 'api only',
+      acceptance: ['tests pass'],
+      labels: ['AUTO_RUN'],
+    });
+    expect(sent(api()[0])).toEqual({
+      version: 4,
+      status: 'NEEDS_HUMAN',
+      reasonCode: 'MISSING_INFO',
+      note: 'Which account?',
+      scope: 'api only',
+      acceptance: ['tests pass'],
+      labels: ['AUTO_RUN'],
+    });
+    const system = { ticket_id: TID, version: 4, reason_code: 'TURN_LIMIT' };
+    expect((await run('update_ticket', system)).api()).toEqual([]);
+  });
+
+  it('create_ticket sends labels', async () => {
+    const args = { project_id: PID, title: 'x', body: '', labels: ['AUTO_RUN'] };
+    const { api } = await run('create_ticket', args);
+    expect(sent(api()[0])).toEqual({ title: 'x', body: '', labels: ['AUTO_RUN'] });
   });
 });
 

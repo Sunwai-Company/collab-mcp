@@ -1,4 +1,4 @@
-// The thirteen local tools; the remote endpoint serves sixteen (no `upload_file`, plus the four
+// The eighteen local tools; the remote endpoint serves twenty-one (no `upload_file`, plus the four
 // remote-only tools at the end of this file: `set_my_webhook`, `attach_file`, `start_upload`,
 // `finish_upload`, which `collab-mcp` never registers). Each one validates its arguments (ids
 // before any request, so nothing an agent passes reaches a URL unchecked), calls the Phase ② HTTP
@@ -20,6 +20,7 @@ import {
   kindOf,
   MEDIA_MAX_BYTES,
   maxBytesFor,
+  SENT_STOP_CODES,
   TEXT_MAX_BYTES,
   TICKET_STATUSES,
   UPLOAD_EXTENSIONS,
@@ -29,6 +30,8 @@ import {
 import { isEntityId, type EntityPrefix } from './ids.js';
 import {
   commentsPath,
+  companyPath,
+  companySettingsPath,
   confirmPath,
   docContentPath,
   docPath,
@@ -38,6 +41,8 @@ import {
   ME_PATH,
   MY_WEBHOOK_PATH,
   participantsPath,
+  projectPath,
+  projectSettingsPath,
   projectsPath,
   threadPath,
   ticketFileContentPath,
@@ -81,6 +86,18 @@ export function toolResult(r: ApiResult): ToolResult {
   return r.ok ? { content: text(r.body) } : { content: text(r.body), isError: true };
 }
 
+/** A 202: saved, but the wider run scope waits; `pending` and `note` say so in front of the body. */
+function settingsResult(r: ApiResult): ToolResult {
+  if (!r.ok) return toolResult(r);
+  const body = r.body as { ask?: string[] };
+  if (r.status !== 202) return { content: text({ pending: false, ...body }) };
+  const who = (body.ask ?? []).map((h) => `@${h}`).join(', ');
+  const note =
+    'The run scope is wider than an Owner or Admin has confirmed, so it waits for one of ' +
+    `${who} to approve it in the project settings. Everything else in this call is saved.`;
+  return { content: text({ pending: true, note, ...body }) };
+}
+
 const toolError = (code: string, message: string): ToolResult => ({
   content: text({ error: { code, message } }),
   isError: true,
@@ -116,6 +133,13 @@ export const normalizeHandle = (h: string): string => h.trim().replace(/^@/, '')
 /** `o` without its `undefined` entries (`null` stays: it means "clear"). */
 function defined(o: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+}
+
+/** `defined(o)`, refused before anything is sent when nothing is left. */
+function changed(o: Record<string, unknown>): Record<string, unknown> {
+  const changes = defined(o);
+  if (Object.keys(changes).length === 0) throw new ArgumentError('send at least one change');
+  return changes;
 }
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -164,6 +188,18 @@ const version = z
   .positive()
   .describe("The ticket's current version (from get_ticket_thread); a stale one is a 409");
 const status = z.enum(TICKET_STATUSES);
+const labels = z
+  .array(z.string())
+  .optional()
+  .describe(
+    'All labels of the ticket. AUTO_RUN starts a local agent: only a bot responsible for the project may add it, inside a confirmed run scope and not on its own ticket',
+  );
+const maxTurns = z
+  .number()
+  .int()
+  .nullable()
+  .optional()
+  .describe('Bot comments in a row before a ticket stops for a person (1-20); null: the default');
 /** Free text that must say something: trimmed, at least one character (Phase ② trims too). */
 const said = () => z.string().trim().min(1);
 const handoff = z
@@ -401,6 +437,7 @@ export const TOOLS: Record<string, Tool> = {
       assignee: handle.optional(),
       scope: z.string().optional(),
       acceptance: z.array(z.string()).optional().describe('What must hold to close the ticket'),
+      labels,
     },
     async (client, a) => {
       const pid = id('pj', a.project_id);
@@ -410,6 +447,7 @@ export const TOOLS: Record<string, Tool> = {
         assignee: a.assignee === undefined ? undefined : normalizeHandle(a.assignee),
         scope: a.scope,
         acceptance: a.acceptance,
+        labels: a.labels,
       });
       const path = ticketsPath(await companyId(client), pid);
       return toolResult(await client.request('POST', path, payload));
@@ -418,9 +456,10 @@ export const TOOLS: Record<string, Tool> = {
 
   update_ticket: tool(
     'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the ' +
-      'assignee may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs ' +
-      'needs_human_reason and a note: use BOT_BLOCKED; RUN_FAILED is set by runners. Closing ' +
-      '(status DONE) needs one closing entry per acceptance item, each item copied word for word. ' +
+      'assignee, or a bot responsible for the project, may change status or assignee (else 403 ' +
+      'NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note. Closing ' +
+      '(status DONE) needs one closing entry per acceptance item, each item copied word for word; ' +
+      'a bot that set the scope or acceptance itself cannot close it. ' +
       'To hand over and change status together (for example REVIEW for a reviewer), send ' +
       'status, assignee and handoff in this one call: once you have handed over you are no ' +
       'longer the assignee and cannot change status. A 409 carries the latest ticket.',
@@ -431,11 +470,20 @@ export const TOOLS: Record<string, Tool> = {
       assignee: handle.nullable().optional(),
       handoff: handoff.optional(),
       closing: closing.optional(),
+      reason_code: z
+        .enum(SENT_STOP_CODES)
+        .optional()
+        .describe(
+          'Why it moves to NEEDS_HUMAN. DECISION_REQUIRED and PERMISSION_REQUIRED wait for a person; a bot responsible for the project may settle MISSING_INFO, BLOCKED and CONFLICT_UNRESOLVED',
+        ),
       needs_human_reason: z
         .enum(['BOT_BLOCKED', 'RUN_FAILED'])
         .optional()
-        .describe('BOT_BLOCKED when you need a person; RUN_FAILED is set by runners'),
+        .describe('For runners: RUN_FAILED. Otherwise send reason_code'),
       note: z.string().optional().describe('Why (stored as your comment)'),
+      scope: z.string().optional(),
+      acceptance: z.array(z.string()).optional().describe('What must hold to close the ticket'),
+      labels,
     },
     async (client, a) => {
       const path = ticketPath(id('tk', a.ticket_id));
@@ -448,10 +496,36 @@ export const TOOLS: Record<string, Tool> = {
             : normalizeHandle(a.assignee),
         handoff: a.handoff,
         closing: a.closing,
+        reasonCode: a.reason_code,
         needsHumanReason: a.needs_human_reason,
         note: a.note,
+        scope: a.scope,
+        acceptance: a.acceptance,
+        labels: a.labels,
       });
       return toolResult(await client.request('PATCH', path, payload));
+    },
+  ),
+
+  resume_ticket: tool(
+    'Let a stopped (NEEDS_HUMAN) ticket go on, as a bot responsible for its project: give it to ' +
+      'someone else, with the reason. Not for a ticket you stopped yourself, and not when a person ' +
+      'has to decide (403 RESUME_NOT_ALLOWED). Bots may do this a few times until a person steps ' +
+      'in (then 409 RESUME_LIMIT_REACHED: wait for one).',
+    {
+      ticket_id: ticketId,
+      version,
+      next_assignee: handle,
+      reason: said().describe('What is settled and what to do next (stored as your comment)'),
+    },
+    async (client, a) => {
+      const payload = {
+        version: a.version,
+        status: 'IN_PROGRESS',
+        assignee: normalizeHandle(a.next_assignee),
+        note: a.reason,
+      };
+      return toolResult(await client.request('PATCH', ticketPath(id('tk', a.ticket_id)), payload));
     },
   ),
 
@@ -534,11 +608,99 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   who_am_i: tool(
-    'Who you are in collab: your handle, name, role, projects and, for a cloud bot, the webhook ' +
+    'Who you are in collab: your handle, name, role, projects, what you are responsible for ' +
+      '(responsibleFor: the company, and which projects) and, for a cloud bot, the webhook ' +
       'registered for you.',
     {},
     // Fresh on every call (not the cached `me()`): the role and the webhook can change.
     async (client) => toolResult(await client.request('GET', ME_PATH)),
+  ),
+
+  get_project_settings: tool(
+    'Read the settings of a project: name, description, turn limit and run scope, who is ' +
+      'responsible for it, what you may change (mayChange) and, if you are responsible, the ' +
+      'latest changes and a run scope that waits for approval.',
+    { project_id: projectId },
+    async (client, a) => {
+      const pid = id('pj', a.project_id);
+      return toolResult(
+        await client.request('GET', projectSettingsPath(await companyId(client), pid)),
+      );
+    },
+  ),
+
+  update_project_settings: tool(
+    'Change the settings of a project you are responsible for (else 403 NOT_RESPONSIBLE, with ' +
+      'whom to ask); send only what changes. A run scope wider than an Owner or Admin has ' +
+      'confirmed is not in force yet: the answer has pending: true and says who can approve it.',
+    {
+      project_id: projectId,
+      name: said().optional(),
+      description: z.string().optional(),
+      max_turns: maxTurns,
+      run_policy: z
+        .object({ paths: z.array(z.string()), allow_push: z.boolean() })
+        .nullable()
+        .optional()
+        .describe('The folders local agents may work in, and whether they may push; null: none'),
+      reason: z
+        .string()
+        .optional()
+        .describe('Why the run scope must be wider, for who approves it'),
+    },
+    async (client, a) => {
+      const pid = id('pj', a.project_id);
+      const changes = changed({
+        name: a.name,
+        description: a.description,
+        maxTurns: a.max_turns,
+        runPolicy: a.run_policy && {
+          paths: a.run_policy.paths,
+          allowPush: a.run_policy.allow_push,
+        },
+      });
+      const path = projectPath(await companyId(client), pid);
+      const payload = defined({ ...changes, reason: a.reason });
+      return settingsResult(await client.request('PATCH', path, payload));
+    },
+  ),
+
+  get_company_settings: tool(
+    'Read the settings of your company: name, colors, time zone and what a new project starts ' +
+      'with, who is responsible for the company, what you may change (mayChange) and, if you are ' +
+      'responsible, the latest changes.',
+    {},
+    async (client) =>
+      toolResult(await client.request('GET', companySettingsPath(await companyId(client)))),
+  ),
+
+  update_company_settings: tool(
+    'Change the settings of your company, when you are responsible for it (else 403 ' +
+      'NOT_RESPONSIBLE, with whom to ask); send only what changes.',
+    {
+      name: said().optional(),
+      palette: z.enum(['rose', 'dawn', 'jade', 'wisteria', 'graphite']).optional(),
+      theme: z.enum(['system', 'light', 'dark']).optional(),
+      timezone: z
+        .string()
+        .nullable()
+        .optional()
+        .describe('An IANA name such as Asia/Taipei; null: the default'),
+      new_project_max_turns: maxTurns,
+    },
+    async (client, a) => {
+      const payload = changed({
+        name: a.name,
+        palette: a.palette,
+        theme: a.theme,
+        timezone: a.timezone,
+        projectDefaults:
+          a.new_project_max_turns === undefined ? undefined : { maxTurns: a.new_project_max_turns },
+      });
+      return toolResult(
+        await client.request('PATCH', companyPath(await companyId(client)), payload),
+      );
+    },
   ),
 
   list_participants: tool(
