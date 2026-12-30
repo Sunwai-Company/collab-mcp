@@ -126,7 +126,8 @@ const targetPath = (target: string, page: string | undefined): string => {
 
 export const PAGE_TOOLS: Record<string, Tool> = {
   get_action_context: tool(
-    'The one call to make before you start: the goal, scope and acceptance items (with their ids), ' +
+    'The one call to make before you start: the goal, scope, acceptance items and sub-tasks (with ' +
+      'their ids), priority and dates (with their time zone), the open tickets it waits for, ' +
       'what called you with the text around it, the project rules, the latest hand-over, an open ' +
       'decision, and allowedActions: what you may do right now. target_id: a ticket (tk_… or its ' +
       'number, WEB-14), a page (pg_…) or a block (bk_…, with page_id). `truncated` names what was ' +

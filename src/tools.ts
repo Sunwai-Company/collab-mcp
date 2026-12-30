@@ -19,6 +19,7 @@ import {
   MEDIA_MAX_BYTES,
   maxBytesFor,
   PAGE_FILE_TYPES,
+  PRIORITIES,
   SENT_STOP_CODES,
   TEXT_MAX_BYTES,
   UPLOAD_EXTENSIONS,
@@ -63,6 +64,8 @@ import {
   cursor,
   decisionOptions,
   defined,
+  dueDate,
+  dueOf,
   errorMessage,
   handle,
   handoff,
@@ -71,6 +74,8 @@ import {
   ISO_MS,
   keyOf,
   labels,
+  linkedRefs,
+  linksOf,
   MAIN_THREAD,
   maxTurns,
   normalizeHandle,
@@ -81,6 +86,9 @@ import {
   said,
   settingsResult,
   status,
+  statusOrName,
+  subtaskChanges,
+  subtasksOf,
   text,
   threadId,
   threadOf,
@@ -347,7 +355,8 @@ export const TOOLS: Record<string, Tool> = {
 
   create_ticket: tool(
     'Create a ticket in a project, optionally assigned to a handle, with a scope and acceptance ' +
-      'items. Not retried: after a failure, check list_tickets before creating again.',
+      'items. due_date, priority, blocked_by, linked_refs and subtasks need the workspace (else 400, ' +
+      'which names the field). Not retried: after a failure, check list_tickets before creating again.',
     {
       project_id: projectId,
       title: z.string(),
@@ -356,6 +365,21 @@ export const TOOLS: Record<string, Tool> = {
       scope: z.string().optional(),
       acceptance: z.array(z.string()).optional().describe('What must hold to close the ticket'),
       labels,
+      due_date: dueDate.optional(),
+      priority: z.enum(PRIORITIES).optional(),
+      blocked_by: z
+        .array(z.string())
+        .max(10)
+        .optional()
+        .describe(
+          'Ids (tk_…) of tickets of this project that must be done first; until then no bot can start, send for review or close it',
+        ),
+      linked_refs: linkedRefs.optional(),
+      subtasks: z
+        .array(said())
+        .max(100)
+        .optional()
+        .describe('The steps of the work, each at most 200 characters'),
     },
     async (client, a) => {
       const pid = id('pj', a.project_id);
@@ -366,6 +390,11 @@ export const TOOLS: Record<string, Tool> = {
         scope: a.scope,
         acceptance: a.acceptance,
         labels: a.labels,
+        ...dueOf(a.due_date),
+        priority: a.priority,
+        blockedBy: a.blocked_by?.map((t) => id('tk', t)),
+        linkedRefs: linksOf(a.linked_refs),
+        subtasks: a.subtasks,
       });
       const path = ticketsPath(await companyId(client), pid);
       return toolResult(await client.request('POST', path, payload));
@@ -384,7 +413,7 @@ export const TOOLS: Record<string, Tool> = {
     {
       ticket_id: ticketId,
       version,
-      status: status.optional(),
+      status: statusOrName.optional(),
       assignee: handle.nullable().optional(),
       handoff: handoff.optional(),
       closing: closing.optional(),
@@ -417,6 +446,7 @@ export const TOOLS: Record<string, Tool> = {
       scope: z.string().optional(),
       acceptance: z.array(z.string()).optional().describe('What must hold to close the ticket'),
       labels,
+      subtasks: subtaskChanges.optional(),
     },
     async (client, a) => {
       const path = ticketPath(id('tk', a.ticket_id));
@@ -441,6 +471,7 @@ export const TOOLS: Record<string, Tool> = {
         scope: a.scope,
         acceptance: a.acceptance,
         labels: a.labels,
+        subtasks: subtasksOf(a.subtasks),
       });
       return toolResult(await client.request('PATCH', path, payload));
     },

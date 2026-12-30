@@ -60,7 +60,7 @@ describe('MCP server', () => {
 
   it('announces itself as collab with the package version', async () => {
     const { client } = await connect();
-    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.2.0' });
+    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.3.0' });
   });
 
   it('the instructions name the thread, the hand-over, the bans and the 409 rule', async () => {

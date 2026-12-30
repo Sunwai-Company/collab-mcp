@@ -594,6 +594,75 @@ describe('update_ticket', () => {
       acceptanceChecks: [{ itemId: 'ac_2', checked: true }],
     });
   });
+
+  it('sends new and ticked steps, and a status by its name', async () => {
+    const { sent } = await run('update_ticket', {
+      ticket_id: TK,
+      version: 4,
+      status: ' 測試中 ',
+      subtasks: [{ text: 'ask mei' }, { item_id: 'sb_1', done: true }],
+    });
+    expect(sent[0]![2]).toEqual({
+      version: 4,
+      status: '測試中',
+      subtasks: [{ text: 'ask mei' }, { itemId: 'sb_1', done: true }],
+    });
+  });
+
+  it.each([
+    ['more than 20 steps', { subtasks: Array.from({ length: 21 }, () => ({ text: 'a' })) }],
+    ['a step that is neither new nor ticked', { subtasks: [{ item_id: 'sb_1' }] }],
+    [
+      'another text for one that is there',
+      { subtasks: [{ item_id: 'sb_1', done: true, text: 'b' }] },
+    ],
+    ['an empty text', { subtasks: [{ text: ' ' }] }],
+    ['an empty status', { status: ' ' }],
+  ])('refuses %s before anything is sent', async (_, args) => {
+    const { body, sent } = await run('update_ticket', { ticket_id: TK, version: 4, ...args });
+    expect(body).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } });
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('create_ticket', () => {
+  const NEW = { project_id: PID, title: 't', body: '' };
+
+  it('sends what is planned with it', async () => {
+    const { sent } = await run('create_ticket', {
+      ...NEW,
+      due_date: '2027-01-08 18:00',
+      priority: 'LOW',
+      blocked_by: [TK],
+      linked_refs: [{ page_id: PG, block_id: BK }, { page_id: TK }],
+      subtasks: ['ask mei', 'write it down'],
+    });
+    expect(sent.at(-1)![2]).toEqual({
+      title: 't',
+      body: '',
+      dueDate: '2027-01-08',
+      dueTime: '18:00',
+      priority: 'LOW',
+      blockedBy: [TK],
+      linkedRefs: [{ pageId: PG, blockId: BK }, { pageId: TK }],
+      subtasks: ['ask mei', 'write it down'],
+    });
+    const day = await run('create_ticket', { ...NEW, due_date: '2027-01-08' });
+    expect(day.sent.at(-1)![2]).toEqual({ title: 't', body: '', dueDate: '2027-01-08' });
+  });
+
+  it.each([
+    ['a date in words', { due_date: 'tomorrow' }],
+    ['a moment in UTC', { due_date: '2027-01-08T18:00:00Z' }],
+    ['a priority there is not', { priority: 'URGENT' }],
+    ['a number for an id', { blocked_by: ['WEB-14'] }],
+    ['a link to no page', { linked_refs: [{ page_id: 'x' }] }],
+    ['a link to no block', { linked_refs: [{ page_id: PG, block_id: 'x' }] }],
+  ])('refuses %s before anything is sent', async (_, args) => {
+    const { body, sent } = await run('create_ticket', { ...NEW, ...args });
+    expect(body).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } });
+    expect(sent).toEqual([]);
+  });
 });
 
 describe('resume_turns', () => {

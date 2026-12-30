@@ -11,6 +11,11 @@ export const DEFAULT_API_BASE = 'https://api.collab.sunwai.com';
 /** Phase ②'s `TICKET_STATUSES` (`src/types/entities.ts`); `tests/mcpParity.test.ts` guards the copy. */
 export const TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'REVIEW', 'NEEDS_HUMAN', 'DONE'] as const;
 
+/** How urgent a ticket is (`PRIORITIES`, `src/types/workspace.ts`). */
+export const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'] as const;
+/** Sub-tasks added or ticked in one call (`SUB_OPS_MAX`, `src/config/workspace.ts`). */
+export const SUB_OPS_MAX = 20;
+
 /**
  * Why a ticket stops, as its assignee may say it (`SENT_STOP_CODES`, `src/config/guardrails.ts`);
  * `tests/mcpParity.test.ts` guards the copy.

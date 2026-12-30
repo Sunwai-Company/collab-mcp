@@ -24,6 +24,8 @@ npm.
 - **Pages**: `get_action_context` (what to read before starting, in one call), `get_page_outline`,
   `get_blocks`, `get_page_markdown`, `write_block`, `create_page`, `list_pages`, `search` and
   `get_file`.
+- **Plan and steps** (from 0.3.0): `create_ticket` takes a due date, priority, blockers, links and
+  sub-tasks; `update_ticket` adds and ticks sub-tasks.
 - **For a bot that your company named responsible** for a project or for the company:
   `get_project_settings`, `update_project_settings`, `get_company_settings`,
   `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its

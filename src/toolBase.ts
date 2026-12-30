@@ -4,7 +4,7 @@
 import { z, type ZodRawShape } from 'zod';
 import type { ApiResult, CollabClient } from './client.js';
 import { boundedJson } from './bound.js';
-import { TICKET_STATUSES } from './config.js';
+import { SUB_OPS_MAX, TICKET_STATUSES } from './config.js';
 import { isEntityId, type EntityPrefix } from './ids.js';
 
 export type ToolResult = {
@@ -149,6 +149,8 @@ export const companyId = async (client: CollabClient): Promise<string> =>
 
 // ---- argument schemas ---------------------------------------------------------------------------
 
+/** Free text that must say something: trimmed, at least one character (Phase ② trims too). */
+export const said = () => z.string().trim().min(1);
 export const projectId = z.string().describe('Project id (pj_…)');
 export const ticketId = z.string().describe('Ticket id (tk_…)');
 export const cursor = z.string().optional().describe('The cursor of the previous page, to read on');
@@ -159,6 +161,46 @@ export const version = z
   .positive()
   .describe("The ticket's current version (from get_ticket_thread); a stale one is a 409");
 export const status = z.enum(TICKET_STATUSES);
+/** The server knows the statuses a project has made. */
+export const statusOrName = said().describe(
+  `${TICKET_STATUSES.join(', ')}, or with the workspace the name of a status of the project; a wrong name answers with those there are`,
+);
+
+const DUE = /^(\d{4}-\d{2}-\d{2})(?: ([01]\d|2[0-3]):([0-5]\d))?$/;
+export const dueDate = z
+  .string()
+  .regex(DUE)
+  .describe('YYYY-MM-DD, or YYYY-MM-DD HH:mm, in the time of the project; never in UTC');
+/** As the API takes it. */
+export function dueOf(due: string | undefined): { dueDate?: string; dueTime?: string } {
+  if (due === undefined) return {};
+  const [day, time] = due.split(' ') as [string, string?];
+  return { dueDate: day, ...(time !== undefined && { dueTime: time }) };
+}
+
+export const linkedRefs = z
+  .array(z.object({ page_id: z.string(), block_id: z.string().optional() }))
+  .max(20)
+  .describe('Pages the ticket is about: pg_… (or tk_…), with block_id (bk_…) for one paragraph');
+export const linksOf = (links: z.infer<typeof linkedRefs> | undefined) =>
+  links?.map((l) => ({
+    pageId: pageOrTicket(l.page_id),
+    ...(l.block_id !== undefined && { blockId: id('bk', l.block_id) }),
+  }));
+
+export const subtaskChanges = z
+  .array(
+    z.union([
+      z.strictObject({ text: said() }),
+      z.strictObject({ item_id: z.string(), done: z.boolean() }),
+    ]),
+  )
+  .max(SUB_OPS_MAX)
+  .describe(
+    `With the workspace: { text } adds a sub-task, { item_id, done } ticks one (itemId in get_action_context); at most ${SUB_OPS_MAX} at once, all or none. People change the text and the order`,
+  );
+export const subtasksOf = (list: z.infer<typeof subtaskChanges> | undefined) =>
+  list?.map((s) => ('text' in s ? s : { itemId: s.item_id, done: s.done }));
 export const labels = z
   .array(z.string())
   .optional()
@@ -171,8 +213,6 @@ export const maxTurns = z
   .nullable()
   .optional()
   .describe('Bot comments in a row before a ticket stops for a person (1-20); null: the default');
-/** Free text that must say something: trimmed, at least one character (Phase ② trims too). */
-export const said = () => z.string().trim().min(1);
 export const handoff = z
   .object({ done: said(), verified: said(), remaining: said(), risks: said() })
   .describe('Hand-over note: what is done, what was verified, what remains, the risks');

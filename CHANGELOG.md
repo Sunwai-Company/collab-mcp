@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0
+
+Only additions: every call of 0.1.0 and 0.2.0 sends and answers the same. They need a company with
+the workspace; elsewhere the server answers 400 and names the field.
+
+- **`create_ticket`**: `due_date` (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`, in the time of the project),
+  `priority` (`HIGH`, `MEDIUM`, `LOW`), `blocked_by` (ticket ids), `linked_refs`
+  (`{ page_id, block_id? }`) and `subtasks` (texts). A bot plans a ticket when it opens it; on one
+  that is there, only people change these.
+- **`update_ticket`**: `subtasks` adds (`{ text }`) and ticks (`{ item_id, done }`) up to 20
+  sub-tasks in the same change as the rest. `status` also takes the name of a status that the project
+  made; answers keep giving its category in `status`, and its name in `statusName`.
+- **`get_action_context`**: `priority`, `start` and `due` (`{ date, time, timeZone }`), `subtasks` with
+  their ids, `parent`, and in `blockedBy` the open tickets this one waits for. While there are any,
+  `allowedActions` leaves out what the server would refuse with `BLOCKED_BY_OPEN`.
+
 ## 0.2.0
 
 Everything of 0.1.0 is still there: the same tools, required arguments and answers. New:
