@@ -166,6 +166,9 @@ export const pageMarkdownPath = (id: string, q: { ids?: string[]; cursor?: strin
     ['cursor', q.cursor],
   ])}`;
 
+/** The recurring tasks of a ticket table. */
+export const schedulesPath = (id: string): string => `/pages/${valid('pg', id)}/schedules`;
+
 export const pageCommentsPath = (id: string): string => `${page(id)}/comments`;
 
 /** `thid`: a thread, or `MAIN`, the discussion of the whole page. */

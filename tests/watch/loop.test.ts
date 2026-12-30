@@ -363,6 +363,17 @@ describe('createWatcher', () => {
     expect(s.logs.join('\n')).not.toContain(KEY);
   });
 
+  it('an AUTO_RUN ticket of the bot does not run before its event is in the inbox (a set start)', async () => {
+    const s = setup();
+    s.server.addTicket(1);
+    await s.watcher.tick();
+    await s.watcher.tick();
+    expect(s.r.specs).toEqual([]);
+    s.server.addEvent(1, 1, { reason: 'ASSIGNED' });
+    await s.watcher.tick();
+    expect(s.r.specs).toHaveLength(1);
+  });
+
   it('the prompt names the newest event as the trigger, and the bot role from bots/me', async () => {
     const s = setup({ role: 'reviewer' });
     s.server.addTicket(1);

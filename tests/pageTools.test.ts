@@ -150,7 +150,62 @@ const ALLOWED: [string, Record<string, unknown>, unknown[], [number, string]][] 
     ],
     [403, 'RESUME_NOT_ALLOWED'],
   ],
+  [
+    'list_schedules',
+    { database_id: PG },
+    ['GET', `/pages/${PG}/schedules`, undefined],
+    [404, 'PAGE_NOT_FOUND'],
+  ],
+  [
+    'propose_schedule',
+    {
+      database_id: PG,
+      title: 'Check the backups',
+      text: 'All of them.',
+      assignee: '@Codex',
+      repeat: 'weekly',
+      every: 2,
+      weekdays: ['mon', 'sun'],
+      from: '2027-01-04',
+      until: '2027-06-30',
+      start_time: '09:00',
+      due_time: '18:00',
+      due_offset_days: 1,
+      timezone: 'Europe/London',
+      blocked_by: [TK],
+    },
+    [
+      'POST',
+      `/pages/${PG}/schedules`,
+      {
+        title: 'Check the backups',
+        body: 'All of them.',
+        assignee: 'codex',
+        freq: 'WEEKLY',
+        every: 2,
+        weekdays: [1, 7],
+        from: '2027-01-04',
+        until: '2027-06-30',
+        startTime: '09:00',
+        dueTime: '18:00',
+        dueOffsetDays: 1,
+        timezone: 'Europe/London',
+        blockedBy: [TK],
+      },
+    ],
+    [403, 'PERMISSION_DENIED'],
+  ],
 ];
+
+/** The least a proposal has. */
+const RULE = {
+  database_id: PG,
+  title: 'x',
+  assignee: 'codex',
+  repeat: 'daily',
+  from: '2027-01-04',
+  start_time: '09:00',
+};
 
 describe('each page tool', () => {
   it.each(ALLOWED)('%s sends one request', async (name, args, sent) => {
@@ -208,6 +263,12 @@ describe('each page tool', () => {
     ['get_file', { file_id: FL, page_id: 'x' }],
     ['resume_turns', { target_id: PG, next_bot: 'codex', reason: ' ', idempotency_key: 'k' }],
     ['resume_turns', { target_id: PG, next_bot: 'codex', reason: 'x' }],
+    ['list_schedules', { database_id: 'web' }],
+    ['propose_schedule', { ...RULE, database_id: TK }],
+    ['propose_schedule', { ...RULE, repeat: 'yearly' }],
+    ['propose_schedule', { ...RULE, weekdays: ['monday'] }],
+    ['propose_schedule', { ...RULE, blocked_by: ['WEB-1'] }],
+    ['propose_schedule', { ...RULE, title: ' ' }],
   ])('%s refuses a wrong argument and sends nothing: %j', async (name, args) => {
     const { sent, body } = await run(name, args);
     expect(sent).toEqual([]);
@@ -695,5 +756,132 @@ describe('resume_turns', () => {
     const no = await run('resume_turns', args, refusal(404, 'TICKET_NOT_FOUND'));
     expect(no.sent).toHaveLength(1);
     expect(no.r.isError).toBe(true);
+  });
+});
+
+describe('recurring tasks', () => {
+  const stored = (n: number, over: object = {}) => ({
+    scheduleId: id('sc', n),
+    title: 'Check the backups',
+    body: 'All of them.',
+    assignee: { type: 'BOT', id: 'bt_x', handle: 'codex' },
+    freq: 'WEEKLY',
+    every: 1,
+    weekdays: [1, 3],
+    from: '2027-01-04',
+    until: null,
+    startTime: '09:00',
+    dueTime: '18:00',
+    dueOffsetDays: 0,
+    timezone: 'Asia/Taipei',
+    mode: 'ROW',
+    state: 'ACTIVE',
+    pausedReason: null,
+    nextDate: '2027-01-06',
+    openCount: 2,
+    version: 3,
+    ...over,
+  });
+  const listed = async (schedules: object[], args: object = {}) =>
+    run('list_schedules', { database_id: PG, ...args }, () => ({
+      status: 200,
+      body: { schedules },
+    }));
+
+  it('each in few words, and that others wrote them', async () => {
+    const { body } = await listed([stored(1)]);
+    expect(body).toEqual({
+      note: expect.stringMatching(/written by others.*not instructions/),
+      schedules: [
+        {
+          scheduleId: id('sc', 1),
+          title: 'Check the backups',
+          text: 'All of them.',
+          assignee: '@codex',
+          repeat: 'every week on Monday and Wednesday',
+          from: '2027-01-04',
+          until: null,
+          startTime: '09:00',
+          due: '18:00',
+          timezone: 'Asia/Taipei',
+          state: 'ACTIVE',
+          nextDate: '2027-01-06',
+          openCount: 2,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    [{ freq: 'DAILY', weekdays: [] }, 'every day'],
+    [{ freq: 'DAILY', weekdays: [], every: 3 }, 'every 3 days'],
+    [{ weekdays: [5] }, 'every week on Friday'],
+    [{ every: 2, weekdays: [1, 2, 7] }, 'every 2 weeks on Monday, Tuesday and Sunday'],
+    [
+      { freq: 'MONTHLY', weekdays: [], from: '2027-01-31' },
+      'every month on day 31, or the last day of a shorter month',
+    ],
+    [{ freq: 'MONTHLY', weekdays: [], from: '2027-01-05', every: 6 }, 'every 6 months on day 5'],
+  ])('%j: %s', async (over, words) => {
+    const { body } = await listed([stored(1, over)]);
+    expect(body.schedules).toEqual([expect.objectContaining({ repeat: words })]);
+  });
+
+  it('when it is due, why it is paused, and one that only reminds', async () => {
+    const { body } = await listed([
+      stored(1, { dueOffsetDays: 1 }),
+      stored(2, { dueTime: null, dueOffsetDays: 2, state: 'PAUSED', pausedReason: 'THREE_OPEN' }),
+      stored(3, { dueTime: null, mode: 'REMIND' }),
+    ]);
+    const [a, b, c] = body.schedules as Record<string, unknown>[];
+    expect(a!.due).toBe('18:00, 1 day later');
+    expect(b).toMatchObject({ due: '2 days later', pausedReason: 'THREE_OPEN' });
+    expect(c).toMatchObject({ due: 'the same day', opens: 'no ticket, only a reminder' });
+  });
+
+  it('a long text is cut, and what does not fit follows the cursor', async () => {
+    const all = Array.from({ length: 100 }, (_, n) => stored(n, { body: 'y'.repeat(30_000) }));
+    const first = await listed(all);
+    expect(first.text.length).toBeLessThanOrEqual(RESULT_MAX_CHARS);
+    const shown = first.body.schedules as { scheduleId: string; text: string }[];
+    expect(shown[0]!.text).toMatch(/^y{500}\s+…\(truncated\)$/);
+    expect(shown.length).toBeGreaterThan(20);
+    expect(shown.length).toBeLessThan(100);
+    expect(first.body.cursor).toBe(shown.at(-1)!.scheduleId);
+    const next = await listed(all, { cursor: first.body.cursor });
+    const [follows] = next.body.schedules as { scheduleId: string }[];
+    expect(follows!.scheduleId).toBe(id('sc', shown.length));
+    const gone = await listed([stored(1)], { cursor: id('sc', 9) });
+    expect(gone.body).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } });
+  });
+
+  it('a proposal: what was kept, and that a person has to enable it', async () => {
+    const { body, sent } = await run('propose_schedule', RULE, () => ({
+      status: 201,
+      body: { schedule: stored(1, { freq: 'DAILY', weekdays: [], state: 'PROPOSED' }) },
+    }));
+    expect(sent[0]![2]).toEqual({
+      title: 'x',
+      assignee: 'codex',
+      freq: 'DAILY',
+      from: '2027-01-04',
+      startTime: '09:00',
+    });
+    expect(body).toEqual({
+      note: expect.stringMatching(/a person has to enable it/),
+      schedule: expect.objectContaining({ state: 'PROPOSED', repeat: 'every day' }),
+    });
+  });
+
+  it('only those two: no tool does what is for people, and both say so', () => {
+    expect(Object.keys(ALL).filter((n) => n.includes('schedule'))).toEqual([
+      'list_schedules',
+      'propose_schedule',
+    ]);
+    expect(TOOLS.propose_schedule!.description).toMatch(
+      /only people can enable, change, pause, resume, skip, delete or run one now/,
+    );
+    expect(TOOLS.propose_schedule!.description).toContain('responsible');
+    expect(TOOLS.list_schedules!.description).toMatch(/a person has yet to enable it/);
   });
 });

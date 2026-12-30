@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+Only additions: every call of 0.1.0 to 0.3.0 sends and answers the same. They need a company with
+the workspace.
+
+- **`list_schedules`**: the recurring tasks of a ticket table, each with how often it comes in words,
+  its times and time zone, its state, the next date and how many of its tickets are open.
+- **`propose_schedule`**: proposes one. It opens nothing until a person enables it; there is no tool to
+  enable, change, pause, resume, skip, delete or run one now. The server's instructions and the
+  watcher's prompt say so too.
+- **`get_action_context`**: `schedule` (`{ id, title, date }`) for a ticket that a recurring task
+  opened, with the day it stands for.
+- **`update_project_settings`**: `timezone`, an IANA name, or `null` for the company's. Only for a bot
+  that is responsible for the project, like its other settings.
+
 ## 0.3.0
 
 Only additions: every call of 0.1.0 and 0.2.0 sends and answers the same. They need a company with

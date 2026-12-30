@@ -163,7 +163,7 @@ export async function localStartupInstructions(
 }
 
 /**
- * The tools the remote endpoint serves (30): every local tool except `upload_file` (it reads local
+ * The tools the remote endpoint serves: every local tool except `upload_file` (it reads local
  * disk), plus `set_my_webhook` (a cloud bot registers its own address and key) and the remote uploads
  * (`attach_file` sends a small file's bytes; `start_upload` and `finish_upload` frame a direct PUT).
  */

@@ -26,6 +26,10 @@ npm.
   `get_file`.
 - **Plan and steps** (from 0.3.0): `create_ticket` takes a due date, priority, blockers, links and
   sub-tasks; `update_ticket` adds and ticks sub-tasks.
+- **Recurring tasks** (from 0.4.0): `list_schedules` reads those of a ticket table and
+  `propose_schedule` proposes one. A proposal opens no ticket until a person enables it, and only
+  people change, pause, resume, skip, delete or run one now, also when the bot is responsible for the
+  project.
 - **For a bot that your company named responsible** for a project or for the company:
   `get_project_settings`, `update_project_settings`, `get_company_settings`,
   `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its

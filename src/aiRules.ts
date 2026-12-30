@@ -73,6 +73,12 @@ export const AI_RULES: readonly AiRule[] = [
     surfaces: ALL,
   },
   {
+    id: 'propose-schedules',
+    en: 'Recurring tasks of a ticket table: read them with list_schedules, propose a new one with propose_schedule. You can only propose: a person enables it, and only people change, pause, resume, skip, delete or run one now (otherwise 403 HUMANS_ONLY), also when you are responsible for the project.',
+    zh: '工單表的定期任務用 list_schedules 讀，新的用 propose_schedule 提議。bot 只能提議：要由人啟用，修改、暫停、繼續、跳過、刪除和立即執行也只有人可以（否則 403 HUMANS_ONLY），負責這個專案的 bot 也一樣。',
+    surfaces: ALL_BUT_GROK,
+  },
+  {
     id: 'ask-human',
     en: 'To ask the ticket owner, mention @human in a comment.',
     zh: '要問單子的負責人，就在留言裡 @human。',

@@ -1,5 +1,5 @@
-// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS` all that `collab-mcp`
-// registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
+// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS` and `SCHEDULE_TOOLS`
+// all that `collab-mcp` registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
 // this file (`set_my_webhook`, `attach_file`, `start_upload`, `finish_upload`). Each one validates
 // its arguments (ids before any request, so nothing an agent passes reaches a URL unchecked), calls
 // the HTTP API through `CollabClient`, and returns the server's JSON as text: a refused call comes
@@ -27,6 +27,7 @@ import {
   type FileTypes,
 } from './config.js';
 import { fileTextPart, PAGE_TOOLS } from './pageTools.js';
+import { SCHEDULE_TOOLS } from './scheduleTools.js';
 import {
   commentsPath,
   companyPath,
@@ -594,7 +595,7 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   get_project_settings: tool(
-    'Read the settings of a project: name, description, turn limit and run scope, who is ' +
+    'Read the settings of a project: name, description, turn limit, run scope and time zone, who is ' +
       'responsible for it, what you may change (mayChange) and, if you are responsible, the ' +
       'latest changes and a run scope that waits for approval.',
     { project_id: projectId },
@@ -607,9 +608,9 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   update_project_settings: tool(
-    'Change the settings of a project you are responsible for (else 403 NOT_RESPONSIBLE, with ' +
-      'whom to ask); send only what changes. A run scope wider than an Owner or Admin has ' +
-      'confirmed is not in force yet: the answer has pending: true and says who can approve it.',
+    'Change the settings of a project you are responsible for, its time zone too (else 403 ' +
+      'NOT_RESPONSIBLE, with whom to ask); send only what changes. A run scope wider than an Owner ' +
+      'or Admin has confirmed is not in force yet: the answer has pending: true and says who can approve it.',
     {
       project_id: projectId,
       name: said().optional(),
@@ -627,6 +628,13 @@ export const TOOLS: Record<string, Tool> = {
         .boolean()
         .optional()
         .describe('true: a bot changes only the blocks people gave it, and its own'),
+      timezone: z
+        .string()
+        .nullable()
+        .optional()
+        .describe(
+          "The zone of its dates, with the workspace: an IANA name such as Asia/Taipei; null: the company's",
+        ),
       reason: z
         .string()
         .optional()
@@ -644,6 +652,7 @@ export const TOOLS: Record<string, Tool> = {
         },
         botEditMode: a.bot_edit_mode,
         scopeLock: a.scope_lock,
+        timezone: a.timezone,
       });
       const path = projectPath(await companyId(client), pid);
       const payload = defined({ ...changes, reason: a.reason });
@@ -778,6 +787,7 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   ...PAGE_TOOLS,
+  ...SCHEDULE_TOOLS,
 };
 
 // ---- default dependencies -----------------------------------------------------------------------

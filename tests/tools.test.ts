@@ -69,6 +69,8 @@ const EXPECTED_TOOLS = [
   'search',
   'get_file',
   'resume_turns',
+  'list_schedules',
+  'propose_schedule',
 ];
 
 type Answer = (call: Call) => Step;
@@ -178,7 +180,7 @@ async function runRemote(
 }
 
 describe('TOOLS', () => {
-  it('has exactly the 27 collab tools, each with a description', () => {
+  it('has exactly the 29 collab tools, each with a description', () => {
     expect(Object.keys(TOOLS).sort()).toEqual([...EXPECTED_TOOLS].sort());
     for (const t of Object.values(TOOLS)) expect(t.description.length).toBeGreaterThan(10);
   });
@@ -438,6 +440,17 @@ describe('settings', () => {
       botEditMode: 'DIRECT_WRITE_MARKED',
       scopeLock: true,
     });
+  });
+
+  it('update_project_settings: the time zone as it is given, null too', async () => {
+    for (const timezone of ['Asia/Taipei', null, '+8']) {
+      const { api } = await run('update_project_settings', { project_id: PID, timezone });
+      expect(sent(api()[0])).toEqual({ timezone });
+    }
+    const { api } = await run('update_project_settings', { project_id: PID, name: 'x' });
+    expect(sent(api()[0])).toEqual({ name: 'x' });
+    expect(TOOLS.update_project_settings!.description).toContain('time zone');
+    expect(TOOLS.get_project_settings!.description).toContain('time zone');
   });
 
   it('a wider run scope: pending, and who can approve it', async () => {

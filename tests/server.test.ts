@@ -47,11 +47,11 @@ async function connect(answer: (call: Call) => Step = () => ({ status: 200, body
 }
 
 describe('MCP server', () => {
-  it('lists the 27 tools, each with a description and an object input schema', async () => {
+  it('lists the 29 tools, each with a description and an object input schema', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(TOOLS).sort());
-    expect(tools).toHaveLength(27);
+    expect(tools).toHaveLength(29);
     for (const t of tools) {
       expect(t.description).toBe(TOOLS[t.name]!.description);
       expect(t.inputSchema.type).toBe('object');
@@ -60,7 +60,7 @@ describe('MCP server', () => {
 
   it('announces itself as collab with the package version', async () => {
     const { client } = await connect();
-    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.3.0' });
+    expect(client.getServerVersion()).toMatchObject({ name: 'collab', version: '0.4.0' });
   });
 
   it('the instructions name the thread, the hand-over, the bans and the 409 rule', async () => {
@@ -92,6 +92,24 @@ describe('MCP server', () => {
         expect(ins.split(sentence), r.id).toHaveLength(2);
       }
       expect(instructionLines(surface).join('\n')).toBe(ins);
+    },
+  );
+
+  it.each([
+    ['mcpLocal', INSTRUCTIONS, TOOLS],
+    ['mcpRemote', REMOTE_INSTRUCTIONS, REMOTE_TOOLS],
+  ] as const)(
+    'the %s instructions name the tools for recurring tasks and what only people do',
+    (_surface, ins, tools) => {
+      const [line, ...more] = ins.split('\n').filter((l) => l.includes('propose_schedule'));
+      expect(more).toEqual([]);
+      for (const name of ['list_schedules', 'propose_schedule']) {
+        expect(line).toContain(name);
+        expect(tools).toHaveProperty(name);
+      }
+      expect(line).toMatch(/can only propose/);
+      expect(line).toMatch(/only people change, pause, resume, skip, delete or run one now/);
+      expect(line).toContain('responsible');
     },
   );
 
@@ -157,7 +175,7 @@ describe('MCP server', () => {
 describe('remote tool set', () => {
   it('REMOTE_TOOLS is TOOLS minus upload_file plus the four remote-only tools', () => {
     const remoteOnly = ['set_my_webhook', 'attach_file', 'start_upload', 'finish_upload'];
-    expect(Object.keys(REMOTE_TOOLS)).toHaveLength(30);
+    expect(Object.keys(REMOTE_TOOLS)).toHaveLength(32);
     expect(REMOTE_TOOLS).not.toHaveProperty('upload_file');
     expect(REMOTE_TOOLS).toHaveProperty('who_am_i');
     expect(Object.keys(REMOTE_TOOLS).sort()).toEqual(
@@ -166,7 +184,7 @@ describe('remote tool set', () => {
     expect(REMOTE_TOOLS.attach_file).toBe(ATTACH_FILE);
     expect(REMOTE_TOOLS.start_upload).toBe(START_UPLOAD);
     expect(REMOTE_TOOLS.finish_upload).toBe(FINISH_UPLOAD);
-    expect(Object.keys(TOOLS)).toHaveLength(27);
+    expect(Object.keys(TOOLS)).toHaveLength(29);
     expect(TOOLS).toHaveProperty('upload_file');
     expect(TOOLS).toHaveProperty('who_am_i');
     for (const n of remoteOnly) expect(TOOLS).not.toHaveProperty(n);
@@ -289,7 +307,7 @@ describe('remote tool set', () => {
     }
   });
 
-  it('a server built with the remote options lists 30 tools, its instructions and version', async () => {
+  it('a server built with the remote options lists 32 tools, its instructions and version', async () => {
     const collab = new CollabClient({
       apiBase: BASE,
       botKey: KEY,
@@ -307,7 +325,7 @@ describe('remote tool set', () => {
     await client.connect(clientSide);
     open.push(client, server);
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(30);
+    expect(tools).toHaveLength(32);
     expect(tools.map((t) => t.name)).not.toContain('upload_file');
     for (const n of ['attach_file', 'start_upload', 'finish_upload', 'set_my_webhook']) {
       expect(tools.map((t) => t.name)).toContain(n);
