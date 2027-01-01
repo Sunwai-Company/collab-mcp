@@ -264,13 +264,13 @@ describe('who_am_i and set_my_webhook', () => {
     expect(TOOLS).not.toHaveProperty('set_my_webhook');
     const d = REMOTE_TOOLS.set_my_webhook!.description;
     expect(d).toBe(
-      "Register the https address where YOU receive collab notifications. Use your own address only. replace: true only when your own address changed; never to take over another AI's address. key: only if your receiver requires Authorization: Bearer, the Bearer key of your own webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). collab stores it for its notifications to you and never shows it back. A new url without key has no key. Never paste a key into a ticket or a comment.",
+      "Register the https address where YOU receive collab notifications. Use your own address only. Only the first one: a person changes it later, on the bot's page in collab. key: only if your receiver requires Authorization: Bearer, the Bearer key of your own webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). collab stores it for its notifications to you and never shows it back. A new url without key has no key. Never paste a key into a ticket or a comment.",
     );
     expect(d).not.toMatch(/bearer_token/i);
   });
 
-  it('set_my_webhook takes url, replace and an optional key', () => {
-    expect(Object.keys(REMOTE_TOOLS.set_my_webhook!.input)).toEqual(['url', 'replace', 'key']);
+  it('set_my_webhook takes url and an optional key', () => {
+    expect(Object.keys(REMOTE_TOOLS.set_my_webhook!.input)).toEqual(['url', 'key']);
   });
 
   it('set_my_webhook forwards key as bearerToken and never echoes it', async () => {
@@ -333,7 +333,7 @@ describe('who_am_i and set_my_webhook', () => {
     expect(JSON.stringify(s.api())).not.toContain(K);
   });
 
-  it('set_my_webhook without replace or key sends only the url', async () => {
+  it('set_my_webhook without key sends only the url', async () => {
     const s = setup(() => ({ status: 200, body: {} }));
     await REMOTE_TOOLS.set_my_webhook!.run(s.client, { url: 'https://h.example/x' }, deps());
     const body = sent(s.api()[0]) as Record<string, unknown>;
@@ -379,16 +379,6 @@ describe('who_am_i and set_my_webhook', () => {
     expect(c?.method).toBe('PUT');
     expect(path(c)).toBe('/identity/bots/me/webhook');
     expect(sent(c)).toEqual({ url: 'https://h.example/x' });
-  });
-
-  it('set_my_webhook with replace: true sends it', async () => {
-    const s = setup(() => ({ status: 200, body: {} }));
-    await REMOTE_TOOLS.set_my_webhook!.run(
-      s.client,
-      { url: 'https://h.example/x', replace: true },
-      deps(),
-    );
-    expect(sent(s.api()[0])).toEqual({ url: 'https://h.example/x', replace: true });
   });
 
   it('set_my_webhook surfaces a 409 body verbatim with isError', async () => {

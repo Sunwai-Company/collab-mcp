@@ -852,14 +852,13 @@ export function defaultDeps(env: NodeJS.ProcessEnv = process.env, fs: FsOps = fs
  */
 export const SET_MY_WEBHOOK: Tool = tool(
   'Register the https address where YOU receive collab notifications. Use your own address only. ' +
-    "replace: true only when your own address changed; never to take over another AI's address. " +
+    "Only the first one: a person changes it later, on the bot's page in collab. " +
     'key: only if your receiver requires Authorization: Bearer, the Bearer key of your own ' +
     'webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). ' +
     'collab stores it for its notifications to you and never shows it back. ' +
     'A new url without key has no key. Never paste a key into a ticket or a comment.',
   {
     url: z.string().url(),
-    replace: z.boolean().optional(),
     key: z
       .string()
       .optional()
@@ -869,11 +868,7 @@ export const SET_MY_WEBHOOK: Tool = tool(
   },
   async (client, a) =>
     toolResult(
-      await client.request(
-        'PUT',
-        MY_WEBHOOK_PATH,
-        defined({ url: a.url, replace: a.replace, bearerToken: a.key }),
-      ),
+      await client.request('PUT', MY_WEBHOOK_PATH, defined({ url: a.url, bearerToken: a.key })),
     ),
 );
 

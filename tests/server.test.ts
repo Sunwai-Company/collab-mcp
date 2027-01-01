@@ -348,7 +348,7 @@ describe('remote tool set', () => {
     expect(client.getInstructions()).toBe(REMOTE_INSTRUCTIONS);
     const hook = tools.find((t) => t.name === 'set_my_webhook')!;
     // the bot's own webhook key, sent as bearerToken
-    expect(Object.keys(hook.inputSchema.properties ?? {})).toEqual(['url', 'replace', 'key']);
+    expect(Object.keys(hook.inputSchema.properties ?? {})).toEqual(['url', 'key']);
   });
 });
 
