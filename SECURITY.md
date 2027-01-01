@@ -16,27 +16,31 @@ The latest minor release of `@sunwai/collab-mcp`. Fixes are released as a new ve
 
 ## Scope
 
-This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp` and
-`collab-watch`; from the next release also `collab-watch-service` and `collab-inbox-hook`, which
-0.1.0 does not have) and its source in
+This policy covers the npm package `@sunwai/collab-mcp` (the commands `collab-mcp`,
+`collab-watch`, `collab-watch-service` and `collab-inbox-hook`; 0.1.0 has only the first two) and
+its source in
 [Sunwai-Company/collab-mcp](https://github.com/Sunwai-Company/collab-mcp).
 
 What the package does on your machine (details in the [README](./README.md#what-this-package-does-on-your-machine)):
 
 - **Network:** only the configured collab API base (default `https://api.collab.sunwai.com`), and
   the time-limited `https` file links that API returns (presigned uploads, view links). No
-  telemetry.
+  telemetry. Every request to the API carries the package's version (`X-Collab-Client`), so that the
+  server answers only what this version can read.
 - **Data sent besides your own tool calls** (to the API base, under the bot's own key):
   `collab-mcp` at start, `GET /identity/bots/me` (5 seconds per try, 8 seconds in all). The
   watcher, at start and on each poll, for each bot: the heartbeat
   (`POST /identity/bots/me/heartbeat` with `{ "version" }`), `GET /identity/bots/me`, up to 10
-  inbox pages, and one thread read per ticket (not already running) with events it has not
-  notified you about yet. After a run ends (it exits, fails, times out or could not start): inbox
-  acks with the ids of that run's events. A run stopped by Ctrl+C is killed and its events are not
-  acked. Events it only notified you about are never acked, only recorded in
-  `~/.collab/watch-state.json`. When a run cannot start, fails or
-  times out: one more thread read (two if the ticket changed in between), then a `NEEDS_HUMAN`
-  move or a comment on the ticket with a fixed, generic reason (exit code, timeout, process ended
+  inbox pages, and one thread read per ticket with events it has not notified you about yet; for a
+  ticket whose run is going, only when a notice says that the ticket has changed. When the ticket is
+  then closed, stopped, gone or no longer the bot's, the run is ended. After a run ends (it exits,
+  fails, times out, could not start or was ended by such a notice): inbox acks with the ids of that
+  run's events. On a ticket whose label allows runs, notices and news that need no run are acked
+  without one. A run stopped by Ctrl+C is killed and its events are not acked. Events it only
+  notified you about are never acked, only recorded in `~/.collab/watch-state.json`. When a run
+  cannot start, fails or times out: one more thread read (two if the ticket changed in between),
+  then a `NEEDS_HUMAN` move or a comment on the ticket, or only a comment in the discussion the run
+  was called to, with a fixed, generic reason (exit code, timeout, process ended
   without an exit code, could not start, command misconfigured, project has no RunPolicy, no
   RunPolicy folder inside your `roots`). That text never includes a local path, the command, or
   the program's output or error message.

@@ -80,6 +80,9 @@ export const notifyText = (displayId: string): string => `#${displayId} 有人 @
 
 export const PAGE_NOTIFY_TEXT = '有人在頁面上 @ 你，需要你手動處理';
 
+export const FILL_NOTIFY_TEXT = '有人請你的 Bot 填表格裡的欄位，需要你手動處理';
+const isFill = (i: InboxItem): boolean => i.reason === 'FILL';
+
 /** How many display ids the summary names. */
 const SUMMARY_NAMED = 3;
 
@@ -127,7 +130,7 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
   const baseEnv = deps.env ?? process.env;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   /** Notifications of the tick in progress; sent together when it ends. */
-  let pending: Array<{ displayId: string | null; eventIds: string[] }> = [];
+  let pending: Array<{ displayId: string | null; eventIds: string[]; isFill?: boolean }> = [];
   const running = new Map<string, Run>();
   let stopped = false;
   let ticking = false;
@@ -435,7 +438,7 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
   function notifyOf(displayId: string | null, fresh: InboxItem[]) {
     const eventIds = fresh.map((i) => i.eventId);
     if (fresh.some((i) => i.reason !== NOTICE && i.intent !== 'FYI')) {
-      pending.push({ displayId, eventIds });
+      pending.push({ displayId, eventIds, isFill: fresh.every(isFill) });
     } else {
       remember(eventIds, deps.now());
     }
@@ -467,7 +470,8 @@ export function createWatcher(cfg: WatchConfig, deps: WatcherDeps): Watcher {
       );
     } else {
       for (const d of due) {
-        send(d.displayId === null ? PAGE_NOTIFY_TEXT : notifyText(d.displayId), d.eventIds);
+        const ofPage = d.isFill ? FILL_NOTIFY_TEXT : PAGE_NOTIFY_TEXT;
+        send(d.displayId === null ? ofPage : notifyText(d.displayId), d.eventIds);
       }
     }
   }

@@ -4,7 +4,7 @@
 
 import { isDisplayId, isEntityId, type EntityPrefix } from './ids.js';
 
-const KINDS: Record<'co' | 'pj' | 'tk' | 'fl' | 'pg' | 'bk' | 'th', string> = {
+const KINDS: Record<'co' | 'pj' | 'tk' | 'fl' | 'pg' | 'bk' | 'th' | 'fd', string> = {
   co: 'company',
   pj: 'project',
   tk: 'ticket',
@@ -12,6 +12,7 @@ const KINDS: Record<'co' | 'pj' | 'tk' | 'fl' | 'pg' | 'bk' | 'th', string> = {
   pg: 'page',
   bk: 'block',
   th: 'thread',
+  fd: 'field',
 };
 
 /** `s` when it is a valid `{prefix}_` id; the error names the kind, never the value. */
@@ -174,6 +175,15 @@ export const tableSchemaPath = (id: string): string => `${tableOf(id)}/schema`;
 export const tableRowsPath = (id: string): string => `${tableOf(id)}/rows`;
 /** POST: it only reads. */
 export const tableQueryPath = (id: string): string => `${tableOf(id)}/query`;
+
+const fillRows = (id: string, field: string): string =>
+  `${tableOf(id)}/fills/${valid('fd', field)}/rows`;
+/** What a person asked the bot to fill in a field, and is still open. */
+export const fillRowsPath = (id: string, field: string, cursor?: string): string =>
+  `${fillRows(id, field)}${query([['cursor', cursor]])}`;
+/** PUT: one cell of it. */
+export const fillRowPath = (id: string, field: string, row: string): string =>
+  `${fillRows(id, field)}/${pageOf(row)}`;
 
 /** The recurring tasks of a ticket table. */
 export const schedulesPath = (id: string): string => `/pages/${valid('pg', id)}/schedules`;

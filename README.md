@@ -35,6 +35,9 @@ npm.
   names that people see. Only people add or change fields, options and views. With `kinds`, the types
   of the fields as `get_database` gave them, a value made for one kind of field is never written into
   another.
+- **Fields that a bot fills when a person asks** (from 0.6.0): `get_fill_request` reads the rows and
+  their sources, `fill_field` writes one cell. Nothing starts by itself, and only the bot that was
+  asked can write there.
 - **For a bot that your company named responsible** for a project or for the company:
   `get_project_settings`, `update_project_settings`, `get_company_settings`,
   `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its
@@ -397,6 +400,8 @@ prompt, `角色，由你的公司在 collab 設定：…`).
 - The time-limited `https` file links that API returns: uploads go to a presigned PUT, image
   previews come from a view link.
 - Nothing else. No telemetry.
+- Every request to the API carries `X-Collab-Client: collab-mcp/<package version>`, so that the server
+  answers only what this version can read. The file links get no such header.
 
 **Data sent besides your own tool calls**
 
@@ -413,18 +418,22 @@ network error, a timeout or a 5xx answer.
   - `GET /identity/bots/me` (the bot's company, handle and role);
   - its inbox: `GET /board/companies/<company id>/inbox`, up to 10 pages;
   - one thread read, `GET /board/tickets/<ticket id>/thread`, for each ticket with inbox events
-    it has not notified you about yet and that is not running.
+    it has not notified you about yet. For a ticket whose run is going, only when a notice says that
+    it has changed: when it is closed, stopped, gone or no longer the bot's, the run is ended.
 - The watcher's acks, after a run ends: `POST /board/companies/<company id>/inbox/ack` with the
   ids of that run's inbox events (up to 25 per request; tried up to three times on a network error
-  or a 5xx answer). Events it only notified you about are never acked; they are recorded only in
+  or a 5xx answer). On a ticket whose label allows runs, notices and news that need no run are acked
+  without one. Events it only notified you about are never acked; they are recorded only in
   `~/.collab/watch-state.json` on your machine.
 - When a run cannot start, fails or times out, the watcher reads the ticket's thread again (once
   more if the ticket changed in between) and reports it on the ticket: it moves the ticket to
   `NEEDS_HUMAN` (`PATCH /board/tickets/<ticket id>` with the ticket version, the reason
   `RUN_FAILED` and the text as a note) when the bot still holds it and it is not already
   `NEEDS_HUMAN` or `DONE`, or else posts the text as a comment
-  (`POST /board/tickets/<ticket id>/comments`, idempotency key `watch:<event id>:fail`). The text
-  is `本機執行失敗：` ("local run failed:") followed by one fixed, generic reason, in Traditional
+  (`POST /board/tickets/<ticket id>/comments`, idempotency key `watch:<event id>:fail`). A run that was
+  called to a discussion on a part of the ticket is reported only there
+  (`POST /pages/<ticket id>/comments`, the same key), and one that only decides whether a stopped
+  ticket goes on is not reported. The text is `本機執行失敗：` ("local run failed:") followed by one fixed, generic reason, in Traditional
   Chinese:
   - the exit code (`結束代碼 <n>`);
   - the timeout in minutes (`超過 <n> 分鐘，已中止`);

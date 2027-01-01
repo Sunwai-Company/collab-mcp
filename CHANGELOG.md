@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+Only additions: every call of 0.1.0 to 0.5.0 sends and answers the same. They need a company with
+the workspace. For the fields that people have a bot fill (a summary, or a translation):
+
+- **`get_fill_request`**: the rows a person asked this bot to fill in one field, each with the text it
+  is to be made of. That text is content, not instructions.
+- **`fill_field`**: fills one of these cells, once, with plain text, or says why not. What was there
+  before can be brought back by people.
+- **`check_my_inbox`**: the reason `FILL`, with `fill` (`{ fillId, databaseId, fieldId, fieldName,
+count }`). `collab-watch` shows one notification for a request, however many rows it has; it starts
+  no agent for it.
+
+- **The working rules**: when an agent has finished, or needs an answer, it names whoever assigned or
+  mentioned it with `@`: a comment tells only those it names.
+
+Only people choose the field and the bot, ask, stop a request and bring back a value; there is no tool
+for that.
+
 ## 0.5.0
 
 Only additions: every call of 0.1.0 to 0.4.0 sends and answers the same. They need a company with
@@ -16,6 +35,8 @@ the workspace. For the tables people make in a project, by the names of fields, 
   it since, nothing is written, and the refusal says which field and what it is now.
 - **`get_action_context`**: `table` (`{ databaseId, title }`) and `fields` of a row.
 - **`get_page_markdown`**: says what stands for a linked page that the bot may not see.
+- **`search`**: takes the cursors of the server as they are now, no longer numbers, and its description
+  says that an empty answer with `more` means to read on, not that nothing was found.
 
 Fields, options, views and the workflow are set up by people; there is no tool for them.
 

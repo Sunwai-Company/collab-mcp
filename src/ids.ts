@@ -1,7 +1,8 @@
 // Entity ids are `{prefix}_` plus a ULID (26 Crockford base32 characters, no I L O U). Every id an
 // agent hands us goes through `isEntityId` before it becomes part of a URL path.
 
-export type EntityPrefix = 'co' | 'pj' | 'tk' | 'fl' | 'bt' | 'ms' | 'ev' | 'pg' | 'bk' | 'th';
+export type EntityPrefix =
+  'co' | 'pj' | 'tk' | 'fl' | 'bt' | 'ms' | 'ev' | 'pg' | 'bk' | 'th' | 'fd';
 
 const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
 const PATTERNS = new Map<EntityPrefix, RegExp>();

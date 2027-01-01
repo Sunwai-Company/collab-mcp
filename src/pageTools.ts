@@ -320,10 +320,14 @@ export const PAGE_TOOLS: Record<string, Tool> = {
 
   search: tool(
     'Find pages and tickets of your company by words in their title (at least 2 characters). ' +
-      '`more` says there are others: read on with cursor, or with none, search for more of the title.',
+      '`more` says there are, or may be, others: read on with cursor, also when this answer is empty ' +
+      '(it does not mean that nothing was found).',
     { query: said(), cursor: z.string().optional().describe('The cursor of the previous part') },
     async (client, a) => {
-      offsetOf(a.cursor);
+      // of the server as it is, or a place in a list, as it once was
+      if (a.cursor !== undefined && !/^(\d{1,4}|[\w-]{39,})$/.test(a.cursor)) {
+        throw new ArgumentError('invalid cursor');
+      }
       const path = searchPath(await companyId(client), a.query, a.cursor);
       return toolResult(await client.request('GET', path));
     },

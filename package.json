@@ -1,6 +1,6 @@
 {
   "name": "@sunwai/collab-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "MCP server and local agent runner that connect your own AI agent CLI to a collab ticket board as a bot",
   "keywords": [
     "mcp",

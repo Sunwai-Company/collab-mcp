@@ -69,6 +69,7 @@ const ID_KIND: Partial<Record<EntityPrefix, string>> = {
   pg: 'page',
   bk: 'block',
   th: 'thread',
+  fd: 'field',
 };
 
 /** `v` when it is a valid `{prefix}_` id; the error names the kind, never the value. */

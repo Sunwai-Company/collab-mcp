@@ -119,7 +119,7 @@ export class CollabClient {
 
   /**
    * One API call. Retried (2 more attempts, 500 ms then 1500 ms) only on a network error, a
-   * timeout or a 5xx, and only for a GET or a `retrySafe` POST or PATCH, whose body must carry an
+   * timeout or a 5xx, and only for a GET or a `retrySafe` write, whose body must carry an
    * `idempotencyKey` matching `IDEM_KEY_RE`. The body is serialized once, so a retry sends
    * exactly the same bytes (the same key). With `etag` (`If-None-Match`) what did not change is
    * `{ ok: false, status: 304 }`.
@@ -132,8 +132,8 @@ export class CollabClient {
   ): Promise<ApiResult> {
     if (!path.startsWith('/')) throw new Error('path must start with /');
     if (opts.retrySafe) {
-      if (method !== 'POST' && method !== 'PATCH') {
-        throw new Error('retrySafe is only for POST and PATCH');
+      if (method === 'GET') {
+        throw new Error('retrySafe is only for POST, PATCH and PUT');
       }
       const key = (body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
       if (typeof key !== 'string' || !IDEM_KEY_RE.test(key)) {

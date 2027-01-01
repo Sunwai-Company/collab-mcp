@@ -79,6 +79,8 @@ export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
     '- Tables people made (kind DATABASE in list_pages): get_database for the fields and options, ' +
       'query_database for the rows, create_row and update_row to fill them, all by the names people ' +
       'see. complete: false means not every row was looked at. Only people add fields and options: ask one.',
+    '- An inbox item with reason FILL: a person asks you to fill one field in some rows. get_fill_request ' +
+      'gives the source of each, fill_field takes the text of one. Fill only what was asked.',
     '- get_ticket_thread gives the whole discussion of a ticket. It includes the project guide and ' +
       'the RunPolicy (the paths you may work in, and whether you may push). When guide.truncated is ' +
       'true, read the guide with read_file(guide.fileId, project_id); a long file comes in parts, ' +

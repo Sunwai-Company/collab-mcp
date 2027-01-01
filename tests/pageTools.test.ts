@@ -207,6 +207,20 @@ const RULE = {
   start_time: '09:00',
 };
 
+it('a search goes on with the cursor of the server, whatever it looks like', async () => {
+  const cursor = `${'aB3_-'.repeat(20)}9`;
+  const { sent } = await run('search', { query: 'ab', cursor });
+  expect(sent).toEqual([
+    ['GET', `/pages/companies/${CID}/search?q=ab&cursor=${cursor}`, undefined],
+  ]);
+});
+
+it('an empty part of a search is not the end of it: its description says so', () => {
+  expect(TOOLS.search!.description).toMatch(
+    /read on with cursor, also when this answer is empty \(it does not mean that nothing was found\)/,
+  );
+});
+
 describe('each page tool', () => {
   it.each(ALLOWED)('%s sends one request', async (name, args, sent) => {
     const { r, sent: got } = await run(name, args);

@@ -194,15 +194,15 @@ describe('CollabClient.request', () => {
     const r = await c.request('GET', '/x', undefined, { etag: '"7"' });
     expect(r).toMatchObject({ ok: false, status: 304 });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.get('x-collab-client')).toBe('collab-mcp/0.5.0');
+    expect(seen[0]!.get('x-collab-client')).toBe('collab-mcp/0.6.0');
     expect(seen[0]!.get('if-none-match')).toBe('"7"');
   });
 
-  it('retrySafe is only for POST and PATCH: GET throws, nothing sent', async () => {
+  it('retrySafe is only for POST, PATCH and PUT: GET throws, nothing sent', async () => {
     const { c, calls } = client([]);
     const body = { idempotencyKey: 'mcp:1' };
     await expect(c.request('GET', '/board/x', body, { retrySafe: true })).rejects.toThrow(
-      'retrySafe is only for POST and PATCH',
+      'retrySafe is only for POST, PATCH and PUT',
     );
     expect(calls).toHaveLength(0);
   });

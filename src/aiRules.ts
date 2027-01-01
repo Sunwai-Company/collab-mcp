@@ -80,8 +80,8 @@ export const AI_RULES: readonly AiRule[] = [
   },
   {
     id: 'ask-human',
-    en: 'To ask the ticket owner, mention @human in a comment.',
-    zh: '要問單子的負責人，就在留言裡 @human。',
+    en: 'To ask the ticket owner, mention @human in a comment. When you have finished, or need an answer, name whoever assigned or mentioned you with @ and their handle: a comment tells only those it names.',
+    zh: '要問單子的負責人，就在留言裡 @human。做完了或需要回答時，也用 @ 加代號點名指派你或 @ 你的人：留言只會通知它點名的人。',
     surfaces: ALL,
   },
   {
@@ -105,7 +105,7 @@ export const AI_RULES: readonly AiRule[] = [
   {
     id: 'blocked-reason',
     en: 'When you are blocked and need a human decision, move the ticket to NEEDS_HUMAN with a reason code (reason_code; in an older tool needs_human_reason BOT_BLOCKED) and a note that says what you need; RUN_FAILED is for runners only.',
-    zh: '卡住、需要人類決定時，把單改成 NEEDS_HUMAN，附上原因代碼（reason_code；舊版工具用 needs_human_reason 的 BOT_BLOCKED），並在 note 寫清楚需要什麼；RUN_FAILED 只給執行器用。',
+    zh: '卡住、需要人決定時，把單改成 NEEDS_HUMAN，附上原因代碼（reason_code；舊版工具用 needs_human_reason 的 BOT_BLOCKED），並在 note 寫清楚需要什麼；RUN_FAILED 只給執行器用。',
     surfaces: ALL_BUT_GROK,
   },
   {

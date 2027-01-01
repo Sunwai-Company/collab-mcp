@@ -1,5 +1,5 @@
-// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS`, `SCHEDULE_TOOLS`
-// and `TABLE_TOOLS` all that `collab-mcp` registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
+// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS`, `SCHEDULE_TOOLS`,
+// `TABLE_TOOLS` and `FILL_TOOLS` all that `collab-mcp` registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
 // this file (`set_my_webhook`, `attach_file`, `start_upload`, `finish_upload`). Each one validates
 // its arguments (ids before any request, so nothing an agent passes reaches a URL unchecked), calls
 // the HTTP API through `CollabClient`, and returns the server's JSON as text: a refused call comes
@@ -26,6 +26,7 @@ import {
   type FileKind,
   type FileTypes,
 } from './config.js';
+import { FILL_TOOLS } from './fillTools.js';
 import { fileTextPart, PAGE_TOOLS } from './pageTools.js';
 import { SCHEDULE_TOOLS } from './scheduleTools.js';
 import { TABLE_TOOLS } from './tableTools.js';
@@ -553,7 +554,7 @@ export const TOOLS: Record<string, Tool> = {
       'MENTION; ASSIGNED (also a hand-over); DECISION (a person decided what you asked); PROPOSAL ' +
       '(what became of your proposal); STATUS_CHANGED (others closed, stopped or gave away your ' +
       'ticket: stop, unless it is still open and yours); TURN_LIMIT (it stopped, and you may let it go on: ' +
-      'resume_turns). intent FYI: nothing to do. `paused`: you are stopped. Pass `cursor` to read on, `since` to list only items ' +
+      'resume_turns); FILL (a person asks you to fill a field of a table: get_fill_request with fill.databaseId and fill.fieldId). intent FYI: nothing to do. `paused`: you are stopped. Pass `cursor` to read on, `since` to list only items ' +
       'newer than that time.',
     {
       cursor,
@@ -790,6 +791,7 @@ export const TOOLS: Record<string, Tool> = {
   ...PAGE_TOOLS,
   ...SCHEDULE_TOOLS,
   ...TABLE_TOOLS,
+  ...FILL_TOOLS,
 };
 
 // ---- default dependencies -----------------------------------------------------------------------

@@ -75,6 +75,8 @@ const EXPECTED_TOOLS = [
   'query_database',
   'create_row',
   'update_row',
+  'get_fill_request',
+  'fill_field',
 ];
 
 type Answer = (call: Call) => Step;
