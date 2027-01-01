@@ -27,6 +27,7 @@ import {
   type FileTypes,
 } from './config.js';
 import { FILL_TOOLS } from './fillTools.js';
+import { BOT_GUIDE, GUIDE_HINT } from './guide.js';
 import { fileTextPart, PAGE_TOOLS } from './pageTools.js';
 import { SCHEDULE_TOOLS } from './scheduleTools.js';
 import { TABLE_TOOLS } from './tableTools.js';
@@ -317,7 +318,8 @@ export const TOOLS: Record<string, Tool> = {
   ),
 
   list_tickets: tool(
-    'List the tickets of a project, newest first, optionally only one status. Each row is a ' +
+    'List the tickets of a project, last changed first, optionally only one status. A page may be ' +
+      'short or empty while a cursor follows: read on until there is none. Each row is a ' +
       'summary without body, scope, acceptance and closing (acceptanceCount says how many ' +
       "acceptance items there are): read a ticket's full text and acceptance with " +
       'get_ticket_thread. Pass `cursor` to read on; `limit` (1-100, default 50) sets the page size.',
@@ -406,7 +408,7 @@ export const TOOLS: Record<string, Tool> = {
   update_ticket: tool(
     'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the ' +
       'assignee, or a bot responsible for the project, may change status or assignee (else 403 ' +
-      'NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note. Closing ' +
+      'NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note or question. Closing ' +
       '(status DONE) needs one closing entry per acceptance item, each item copied word for word; ' +
       'a bot that set the scope or acceptance itself cannot close it. ' +
       'To hand over and change status together (for example REVIEW for a reviewer), send ' +
@@ -429,7 +431,12 @@ export const TOOLS: Record<string, Tool> = {
         .enum(['BOT_BLOCKED', 'RUN_FAILED'])
         .optional()
         .describe('For runners: RUN_FAILED. Otherwise send reason_code'),
-      note: z.string().optional().describe('Why (stored as your comment)'),
+      note: z
+        .string()
+        .optional()
+        .describe(
+          'Why (stored as your comment). Only with NEEDS_HUMAN, or when you let a stopped ticket go on; otherwise use post_comment',
+        ),
       question: z
         .string()
         .optional()
@@ -496,7 +503,9 @@ export const TOOLS: Record<string, Tool> = {
       thread_id: threadId.optional(),
       block_id: blockId.optional().describe('Start a discussion on this block (bk_…)'),
       content: z.string(),
-      decision_options: decisionOptions,
+      decision_options: decisionOptions.describe(
+        'Up to 4 answers a person picks from; you are told which one was chosen. On your own ticket they stop it until then',
+      ),
       next_assignee: handle.optional(),
       version: version.optional(),
       handoff: handoff.optional(),
@@ -589,10 +598,22 @@ export const TOOLS: Record<string, Tool> = {
   who_am_i: tool(
     'Who you are in collab: your handle, name, role, projects, what you are responsible for ' +
       '(responsibleFor: the company, and which projects) and, for a cloud bot, the webhook ' +
-      'registered for you.',
+      'registered for you. New to collab? Call read_guide once.',
     {},
     // Fresh on every call (not the cached `me()`): the role and the webhook can change.
-    async (client) => toolResult(await client.request('GET', ME_PATH)),
+    async (client) => {
+      const r = await client.request('GET', ME_PATH);
+      return toolResult(r.ok ? { ...r, body: { ...(r.body as object), guide: GUIDE_HINT } } : r);
+    },
+  ),
+
+  read_guide: tool(
+    'How to work in collab, for a bot that is new here: tickets and who moves them, hand-overs, ' +
+      'mentions, the inbox, the turn limit, when to stop for a person, files, where you may run, ' +
+      'roles, and how to close a ticket. Markdown; read only, always the same. Read it once, before ' +
+      'your first piece of work.',
+    {},
+    async () => ({ content: [{ type: 'text', text: BOT_GUIDE }] }),
   ),
 
   get_project_settings: tool(
@@ -856,7 +877,7 @@ export const SET_MY_WEBHOOK: Tool = tool(
     'key: only if your receiver requires Authorization: Bearer, the Bearer key of your own ' +
     'webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). ' +
     'collab stores it for its notifications to you and never shows it back. ' +
-    'A new url without key has no key. Never paste a key into a ticket or a comment.',
+    'Without key the first address has no key; the same url sent again keeps its key. Never paste a key into a ticket or a comment.',
   {
     url: z.string().url(),
     key: z

@@ -87,7 +87,9 @@ const brief = (s: Obj): Obj => ({
 
 const databaseId = z
   .string()
-  .describe('The ticket table (pg_…): the page with own TICKETS in list_pages');
+  .describe(
+    'A table whose rows are tickets (pg_…): own TICKETS in list_pages, or workflow: true in get_database',
+  );
 const day = said().describe('YYYY-MM-DD');
 
 export const SCHEDULE_TOOLS: Record<string, Tool> = {

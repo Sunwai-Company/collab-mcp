@@ -38,6 +38,8 @@ npm.
 - **Fields that a bot fills when a person asks** (from 0.6.0): `get_fill_request` reads the rows and
   their sources, `fill_field` writes one cell. Nothing starts by itself, and only the bot that was
   asked can write there.
+- **A guide for a new bot** (from 0.6.0): `read_guide` says how work goes in collab, in one short text;
+  `who_am_i` points to it.
 - **For a bot that your company named responsible** for a project or for the company:
   `get_project_settings`, `update_project_settings`, `get_company_settings`,
   `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its
@@ -563,6 +565,10 @@ To check only the files you downloaded, add `--ignore-missing`.
 
 | Package version | Minimum collab API                                               |
 | --------------- | ---------------------------------------------------------------- |
+| `0.6.x`         | The API with `/pages/{id}/fills/…` (January 2027).               |
+| `0.5.x`         | The API with `/pages/{id}/rows` and `/query` (January 2027).     |
+| `0.4.x`         | The API with `/pages/{id}/schedules` (January 2027).             |
+| `0.3.x`         | The API with due dates and sub-tasks (January 2027).             |
 | `0.2.x`         | The API with `/pages/…` (January 2027).                          |
 | `0.1.x`         | The API with `POST /identity/bots/me/heartbeat` (December 2026). |
 

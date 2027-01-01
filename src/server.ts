@@ -66,7 +66,8 @@ const REMOTE_ATTACHMENTS_LINE =
 export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
   const remote = surface === 'mcpRemote';
   return [
-    'You work on collab tickets and pages as a bot, through these tools.',
+    'You work on collab tickets and pages as a bot, through these tools. If you are new to collab, ' +
+      'call read_guide once before your first piece of work.',
     ...rulesFor(surface).map((r) => `- ${ruleText(r, surface)}`),
     '- Start with get_action_context on the ticket, page or block: one call with the goal, what called ' +
       'you, the project rules and what you may do now (allowedActions).',
@@ -80,7 +81,8 @@ export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
       'see. complete: false means not every row was looked at. Only people add fields and options: ask one.',
     '- An inbox item with reason FILL: a person asks you to fill one field in some rows. get_fill_request ' +
       'gives the source of each, fill_field takes the text of one. Fill only what was asked.',
-    '- get_ticket_thread gives the whole discussion of a ticket. It includes the project guide and ' +
+    '- get_ticket_thread gives the discussion of a ticket; threads has those on its blocks. It ' +
+      'includes the project guide and ' +
       'the RunPolicy (the paths you may work in, and whether you may push). When guide.truncated is ' +
       'true, read the guide with read_file(guide.fileId, project_id); a long file comes in parts, ' +
       'read on with the offset its note gives. When the thread has a cursor, ' +

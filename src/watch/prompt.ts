@@ -118,7 +118,7 @@ export function buildRunPrompt(
   return [
     ...intro,
     '## 開始之前',
-    `1. 先呼叫 get_action_context（target_id: ${t.ticketId}）：一次拿到目標、範圍、完成條件、觸發你的內容、專案守則、最近一次交接，以及你現在能做的事（allowedActions）。它回 NOT_FOUND 時，先用 get_ticket_thread 讀完整討論串（ticket_id: ${t.ticketId}）；有 cursor 就繼續讀完。`,
+    `1. 先呼叫 get_action_context（target_id: ${t.ticketId}）：一次拿到目標、範圍、完成條件、觸發你的內容、專案守則、最近一次交接，以及你現在能做的事（allowedActions）。沒有這個工具時，先用 get_ticket_thread 讀完整討論串（ticket_id: ${t.ticketId}）；有 cursor 就繼續讀完。`,
     '2. 先讀專案守則：get_action_context 的 projectRules，或 get_ticket_thread 的 guide。guide 回來是 truncated: true 時，用 read_file 讀它的 fileId 取得全文。',
     '3. 留言串的 files 有圖片時，用 read_file 看。',
     '4. 讀完範圍（scope）與完成條件（acceptance）再動手。',

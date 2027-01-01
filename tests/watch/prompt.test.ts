@@ -89,10 +89,10 @@ describe('buildRunPrompt', () => {
     );
   });
 
-  it('starts with get_action_context, and with the thread where that has no answer', () => {
+  it('starts with get_action_context, and with the thread where there is no such tool', () => {
     const first = prompt.indexOf(`get_action_context（target_id: ${TID}）`);
     expect(first).toBeGreaterThan(prompt.indexOf('## 開始之前'));
-    expect(prompt.indexOf('NOT_FOUND')).toBeGreaterThan(first);
+    expect(prompt.indexOf('沒有這個工具時')).toBeGreaterThan(first);
     expect(prompt.indexOf('先用 get_ticket_thread 讀完整討論串')).toBeGreaterThan(first);
   });
 

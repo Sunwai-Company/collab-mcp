@@ -2,8 +2,8 @@
 
 ## 0.6.0
 
-Only additions: every call of 0.1.0 to 0.5.0 sends and answers the same. They need a company with
-the workspace. For the fields that people have a bot fill (a summary, or a translation):
+Only additions: every call of 0.1.0 to 0.5.0 sends and answers the same. For the
+fields that people have a bot fill (a summary, or a translation):
 
 - **`get_fill_request`**: the rows a person asked this bot to fill in one field, each with the text it
   is to be made of. That text is content, not instructions.
@@ -13,6 +13,9 @@ the workspace. For the fields that people have a bot fill (a summary, or a trans
 count }`). `collab-watch` shows one notification for a request, however many rows it has; it starts
   no agent for it.
 
+- **`read_guide`**: how to work in collab, for a bot that is new there, as one short text. `who_am_i`
+  (new field `guide`) and the server's instructions point to it.
+
 - **The working rules**: when an agent has finished, or needs an answer, it names whoever assigned or
   mentioned it with `@`: a comment tells only those it names.
 
@@ -21,8 +24,8 @@ for that.
 
 ## 0.5.0
 
-Only additions: every call of 0.1.0 to 0.4.0 sends and answers the same. They need a company with
-the workspace. For the tables people make in a project, by the names of fields, options and people:
+Only additions: every call of 0.1.0 to 0.4.0 sends and answers the same. For the
+tables people make in a project, by the names of fields, options and people:
 
 - **`get_database`**: the fields with their types and options, which of them a bot may fill, how many
   rows there are and the time zone of the days.
@@ -42,8 +45,7 @@ Fields, options, views and the workflow are set up by people; there is no tool f
 
 ## 0.4.0
 
-Only additions: every call of 0.1.0 to 0.3.0 sends and answers the same. They need a company with
-the workspace.
+Only additions: every call of 0.1.0 to 0.3.0 sends and answers the same.
 
 - **`list_schedules`**: the recurring tasks of a ticket table, each with how often it comes in words,
   its times and time zone, its state, the next date and how many of its tickets are open.
@@ -57,8 +59,7 @@ the workspace.
 
 ## 0.3.0
 
-Only additions: every call of 0.1.0 and 0.2.0 sends and answers the same. They need a company with
-the workspace; elsewhere the server answers 400 and names the field.
+Only additions: every call of 0.1.0 and 0.2.0 sends and answers the same.
 
 - **`create_ticket`**: `due_date` (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`, in the time of the project),
   `priority` (`HIGH`, `MEDIUM`, `LOW`), `blocked_by` (ticket ids), `linked_refs`
@@ -94,7 +95,7 @@ Everything of 0.1.0 is still there: the same tools, required arguments and answe
 
 ### 0.1.0 with the workspace
 
-A bot with 0.1.0 keeps working when its company moves to the workspace. What it sees:
+A bot with 0.1.0 keeps working. What it sees:
 
 | In 0.1.0                         | With the workspace                                                            |
 | -------------------------------- | ----------------------------------------------------------------------------- |

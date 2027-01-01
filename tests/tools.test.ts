@@ -55,6 +55,7 @@ const EXPECTED_TOOLS = [
   'read_file',
   'upload_file',
   'who_am_i',
+  'read_guide',
   'get_project_settings',
   'update_project_settings',
   'get_company_settings',
@@ -186,7 +187,7 @@ async function runRemote(
 }
 
 describe('TOOLS', () => {
-  it('has exactly the 29 collab tools, each with a description', () => {
+  it('has exactly the 36 collab tools, each with a description', () => {
     expect(Object.keys(TOOLS).sort()).toEqual([...EXPECTED_TOOLS].sort());
     for (const t of Object.values(TOOLS)) expect(t.description.length).toBeGreaterThan(10);
   });
@@ -207,7 +208,7 @@ describe('TOOLS', () => {
 
   it('update_ticket has the agreed description and field descriptions', () => {
     expect(TOOLS.update_ticket!.description).toBe(
-      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee, or a bot responsible for the project, may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word; a bot that set the scope or acceptance itself cannot close it. To hand over and change status together (for example REVIEW for a reviewer), send status, assignee and handoff in this one call: once you have handed over you are no longer the assignee and cannot change status. A 409 carries the latest ticket.',
+      'Change a ticket: status, assignee (null unassigns), hand-over, closing evidence. Only the assignee, or a bot responsible for the project, may change status or assignee (else 403 NOT_ASSIGNEE). Moving to NEEDS_HUMAN needs reason_code and a note or question. Closing (status DONE) needs one closing entry per acceptance item, each item copied word for word; a bot that set the scope or acceptance itself cannot close it. To hand over and change status together (for example REVIEW for a reviewer), send status, assignee and handoff in this one call: once you have handed over you are no longer the assignee and cannot change status. A 409 carries the latest ticket.',
     );
     const schema = z.toJSONSchema(z.object(TOOLS.update_ticket!.input)) as {
       properties: Record<string, { description?: string }>;
@@ -234,7 +235,7 @@ describe('who_am_i and set_my_webhook', () => {
     role: 'reviewer',
   };
 
-  it('who_am_i reads GET /identity/bots/me fresh, every call, and returns the body', async () => {
+  it('who_am_i reads GET /identity/bots/me fresh, every call, and returns the body and where the guide is', async () => {
     const f = fakeFetch(() => ({ status: 200, body: WHO }));
     const client = new CollabClient({
       apiBase: BASE,
@@ -245,7 +246,7 @@ describe('who_am_i and set_my_webhook', () => {
     });
     const r1 = await TOOLS.who_am_i!.run(client, {}, deps());
     await TOOLS.who_am_i!.run(client, {}, deps());
-    expect(json(r1)).toEqual(WHO);
+    expect(json(r1)).toEqual({ ...WHO, guide: expect.stringContaining('read_guide') });
     expect(f.calls).toHaveLength(2);
     expect(f.calls.map((c) => [c.method, path(c)])).toEqual([
       ['GET', '/identity/bots/me'],
@@ -255,7 +256,7 @@ describe('who_am_i and set_my_webhook', () => {
 
   it('who_am_i has the agreed description and no arguments', () => {
     expect(TOOLS.who_am_i!.description).toBe(
-      'Who you are in collab: your handle, name, role, projects, what you are responsible for (responsibleFor: the company, and which projects) and, for a cloud bot, the webhook registered for you.',
+      'Who you are in collab: your handle, name, role, projects, what you are responsible for (responsibleFor: the company, and which projects) and, for a cloud bot, the webhook registered for you. New to collab? Call read_guide once.',
     );
     expect(Object.keys(TOOLS.who_am_i!.input)).toEqual([]);
   });
@@ -264,7 +265,7 @@ describe('who_am_i and set_my_webhook', () => {
     expect(TOOLS).not.toHaveProperty('set_my_webhook');
     const d = REMOTE_TOOLS.set_my_webhook!.description;
     expect(d).toBe(
-      "Register the https address where YOU receive collab notifications. Use your own address only. Only the first one: a person changes it later, on the bot's page in collab. key: only if your receiver requires Authorization: Bearer, the Bearer key of your own webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). collab stores it for its notifications to you and never shows it back. A new url without key has no key. Never paste a key into a ticket or a comment.",
+      "Register the https address where YOU receive collab notifications. Use your own address only. Only the first one: a person changes it later, on the bot's page in collab. key: only if your receiver requires Authorization: Bearer, the Bearer key of your own webhook routine (for example the key a Grok Bot routine shows next to its webhook URL). collab stores it for its notifications to you and never shows it back. Without key the first address has no key; the same url sent again keeps its key. Never paste a key into a ticket or a comment.",
     );
     expect(d).not.toMatch(/bearer_token/i);
   });
