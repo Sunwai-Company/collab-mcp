@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+Only additions: every call of 0.1.0 to 0.4.0 sends and answers the same. They need a company with
+the workspace. For the tables people make in a project, by the names of fields, options and people:
+
+- **`get_database`**: the fields with their types and options, which of them a bot may fill, how many
+  rows there are and the time zone of the days.
+- **`query_database`**: the rows that pass a filter of up to three levels, sorted, up to 50 at a time.
+  `complete: false` says that not every row was looked at, and `note` how to go on.
+- **`create_row`** and **`update_row`**: make a row with its values and the text of its page, and change
+  one from the version that was read. In a table with the workflow a row is a ticket: its status,
+  assignee, title and dates go with `update_ticket`. `kinds` (optional) says of which kind each field
+  was when its value was made, as `get_database` gives its type: when people have made another kind of
+  it since, nothing is written, and the refusal says which field and what it is now.
+- **`get_action_context`**: `table` (`{ databaseId, title }`) and `fields` of a row.
+- **`get_page_markdown`**: says what stands for a linked page that the bot may not see.
+
+Fields, options, views and the workflow are set up by people; there is no tool for them.
+
 ## 0.4.0
 
 Only additions: every call of 0.1.0 to 0.3.0 sends and answers the same. They need a company with

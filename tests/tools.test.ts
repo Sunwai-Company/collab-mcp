@@ -71,6 +71,10 @@ const EXPECTED_TOOLS = [
   'resume_turns',
   'list_schedules',
   'propose_schedule',
+  'get_database',
+  'query_database',
+  'create_row',
+  'update_row',
 ];
 
 type Answer = (call: Call) => Step;

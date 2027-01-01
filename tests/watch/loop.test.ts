@@ -439,7 +439,7 @@ describe('createWatcher', () => {
     expect(s.server.threadGets).toEqual([tid(12)]);
 
     // After reloading the state from disk (a restarted watcher): still no second notification.
-    const again = setup({ state: loadNotifiedState(s.statePath, Date.now()) });
+    const again = setup({ state: loadNotifiedState(s.statePath, Date.UTC(2026, 11, 2)) });
     again.server.addTicket(12, { labels: [] });
     again.server.addEvent(1, 12);
     await again.watcher.tick();

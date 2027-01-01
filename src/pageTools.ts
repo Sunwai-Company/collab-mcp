@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { cutToFit, fitRows, RESULT_MAX_CHARS } from './bound.js';
 import type { CollabClient } from './client.js';
+import { UNSEEN_PAGE } from './config.js';
 import { isDisplayId, isEntityId } from './ids.js';
 import {
   blocksPath,
@@ -196,7 +197,8 @@ export const PAGE_TOOLS: Record<string, Tool> = {
     'A page as Markdown. Before each block is a line with its id, its version, whether you may ' +
       'change it (EDITABLE, LOCKED, or RULE for the project guide) and who changed it last. Give ' +
       'block_ids for only some blocks, or cursor (the nextCursor of the previous part) to read on; ' +
-      'not both.',
+      `not both. A link to another page is [@name](collab:pg_…); 「${UNSEEN_PAGE}」 as its name is a page ` +
+      'you may not see, or that is deleted: keep the address when you change the words round it.',
     {
       page_id: pageId,
       block_ids: blockIds.optional().describe('Only these blocks (bk_…), at most 50'),
@@ -285,20 +287,22 @@ export const PAGE_TOOLS: Record<string, Tool> = {
 
   list_pages: tool(
     'The pages of a project you may see, 100 at a time, in the order of the page tree; parentId is ' +
-      'the page each one is in. Tickets are listed by list_tickets; which page is the project guide is ' +
-      'in get_project_settings (guidePageId).',
+      'the page each one is in. own says what the project has one of: its HOME, the table of its TICKETS ' +
+      '(listed by list_tickets), the table of its MEETINGS, its GUIDE (guidePageId of ' +
+      'get_project_settings).',
     { project_id: projectId, cursor },
     async (client, a) => {
       const pid = id('pj', a.project_id);
       const r = await client.request('GET', projectTreePath(await companyId(client), pid));
       if (!r.ok) return toolResult(r);
       const all = list((r.body as Obj).pages).map(
-        ({ pageId: page, kind, title, parentId, level }) => ({
+        ({ pageId: page, kind, title, parentId, level, own }) => ({
           pageId: page,
           kind,
           title,
           parentId,
           level,
+          ...(own !== undefined && { own }),
         }),
       );
       const after = a.cursor ? all.findIndex((p) => p.pageId === a.cursor) : -1;

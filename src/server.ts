@@ -76,6 +76,9 @@ export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
       'when the answer has applied: false your change waits for a person: do not send it again.',
     '- When you were called in a discussion on a page or a block, answer there: post_comment with its ' +
       'thread_id.',
+    '- Tables people made (kind DATABASE in list_pages): get_database for the fields and options, ' +
+      'query_database for the rows, create_row and update_row to fill them, all by the names people ' +
+      'see. complete: false means not every row was looked at. Only people add fields and options: ask one.',
     '- get_ticket_thread gives the whole discussion of a ticket. It includes the project guide and ' +
       'the RunPolicy (the paths you may work in, and whether you may push). When guide.truncated is ' +
       'true, read the guide with read_file(guide.fileId, project_id); a long file comes in parts, ' +

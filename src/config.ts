@@ -108,6 +108,9 @@ export function kindOf(contentType: string, types: FileTypes = FILE_TYPES): File
   return hit ? hit.kind : null;
 }
 
+/** What the server writes instead of the name of a linked page that the bot may not see. */
+export const UNSEEN_PAGE = '看不到的頁面';
+
 /** `~/.collab/watch.json`: the watcher's bots, commands and roots. */
 export const watchConfigPath = (): string => join(homedir(), '.collab', 'watch.json');
 

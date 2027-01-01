@@ -166,6 +166,15 @@ export const pageMarkdownPath = (id: string, q: { ids?: string[]; cursor?: strin
     ['cursor', q.cursor],
   ])}`;
 
+/** PATCH: change a page, or a row of a table. */
+export const pagePath = (id: string): string => page(id);
+
+const tableOf = (id: string): string => `/pages/${valid('pg', id)}`;
+export const tableSchemaPath = (id: string): string => `${tableOf(id)}/schema`;
+export const tableRowsPath = (id: string): string => `${tableOf(id)}/rows`;
+/** POST: it only reads. */
+export const tableQueryPath = (id: string): string => `${tableOf(id)}/query`;
+
 /** The recurring tasks of a ticket table. */
 export const schedulesPath = (id: string): string => `/pages/${valid('pg', id)}/schedules`;
 

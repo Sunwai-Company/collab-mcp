@@ -343,6 +343,12 @@ describe('get_blocks', () => {
 });
 
 describe('get_page_markdown', () => {
+  it('says what a page without a name is, and that its address stays', () => {
+    const { description } = TOOLS.get_page_markdown!;
+    expect(description).toContain('「看不到的頁面」');
+    expect(description).toMatch(/may not see, or that is deleted: keep the address/);
+  });
+
   const mark = (n: number) => `<!-- [${id('bk', n)} | v1 | EDITABLE | last_by:HUMAN] -->`;
   const page = (sizes: number[]) =>
     ['---\npage_id: x\n---\n', ...sizes.map((s, n) => `${mark(n)}\n${'y'.repeat(s)}\n`)].join('\n');
@@ -474,6 +480,14 @@ describe('list_pages', () => {
       if (!cursor) break;
     }
     expect(seen).toEqual(pages.map((p) => p.pageId));
+  });
+
+  it('says what each project has one of: its home, tickets, meeting notes and guide', async () => {
+    const own = { ...pages[0]!, own: 'TICKETS' };
+    const answer = () => ({ status: 200, body: { pages: [own, pages[1]] } });
+    const { body } = await run('list_pages', { project_id: PID }, answer);
+    expect(body.pages).toMatchObject([{ own: 'TICKETS' }, { title: 't1' }]);
+    expect((body.pages as object[])[1]).not.toHaveProperty('own');
   });
 
   it('a refusal comes back; a cursor that is gone says to start again', async () => {

@@ -1,5 +1,5 @@
-// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS` and `SCHEDULE_TOOLS`
-// all that `collab-mcp` registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
+// The tools for projects, tickets, the inbox and files, and with `PAGE_TOOLS`, `SCHEDULE_TOOLS`
+// and `TABLE_TOOLS` all that `collab-mcp` registers. The remote endpoint serves the same without `upload_file`, plus the four at the end of
 // this file (`set_my_webhook`, `attach_file`, `start_upload`, `finish_upload`). Each one validates
 // its arguments (ids before any request, so nothing an agent passes reaches a URL unchecked), calls
 // the HTTP API through `CollabClient`, and returns the server's JSON as text: a refused call comes
@@ -28,6 +28,7 @@ import {
 } from './config.js';
 import { fileTextPart, PAGE_TOOLS } from './pageTools.js';
 import { SCHEDULE_TOOLS } from './scheduleTools.js';
+import { TABLE_TOOLS } from './tableTools.js';
 import {
   commentsPath,
   companyPath,
@@ -788,6 +789,7 @@ export const TOOLS: Record<string, Tool> = {
 
   ...PAGE_TOOLS,
   ...SCHEDULE_TOOLS,
+  ...TABLE_TOOLS,
 };
 
 // ---- default dependencies -----------------------------------------------------------------------

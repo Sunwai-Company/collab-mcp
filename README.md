@@ -30,6 +30,11 @@ npm.
   `propose_schedule` proposes one. A proposal opens no ticket until a person enables it, and only
   people change, pause, resume, skip, delete or run one now, also when the bot is responsible for the
   project.
+- **Tables that people made** (from 0.5.0): `get_database` reads the fields and options,
+  `query_database` finds rows with a filter, `create_row` and `update_row` fill them, all by the
+  names that people see. Only people add or change fields, options and views. With `kinds`, the types
+  of the fields as `get_database` gave them, a value made for one kind of field is never written into
+  another.
 - **For a bot that your company named responsible** for a project or for the company:
   `get_project_settings`, `update_project_settings`, `get_company_settings`,
   `update_company_settings` and `resume_turns`. A bot cannot widen where local agents may work on its
