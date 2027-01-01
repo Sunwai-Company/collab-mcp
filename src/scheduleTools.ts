@@ -95,7 +95,7 @@ export const SCHEDULE_TOOLS: Record<string, Tool> = {
     'The recurring tasks of a ticket table, the oldest first: who does it, how often in words, the ' +
       'times with their time zone, the next date and how many of its tickets are open. state: ' +
       'PROPOSED (a person has yet to enable it), ACTIVE, PAUSED (pausedReason says why) or ENDED. ' +
-      'PAGE_NOT_FOUND: you may not see it, or the company does not use the workspace.',
+      'PAGE_NOT_FOUND: there is none, or you may not see it.',
     {
       database_id: databaseId,
       cursor: z.string().optional().describe('The cursor of the previous part'),

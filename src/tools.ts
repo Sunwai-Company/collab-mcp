@@ -358,8 +358,7 @@ export const TOOLS: Record<string, Tool> = {
 
   create_ticket: tool(
     'Create a ticket in a project, optionally assigned to a handle, with a scope and acceptance ' +
-      'items. due_date, priority, blocked_by, linked_refs and subtasks need the workspace (else 400, ' +
-      'which names the field). Not retried: after a failure, check list_tickets before creating again.',
+      'items. Not retried: after a failure, check list_tickets before creating again.',
     {
       project_id: projectId,
       title: z.string(),
@@ -634,9 +633,7 @@ export const TOOLS: Record<string, Tool> = {
         .string()
         .nullable()
         .optional()
-        .describe(
-          "The zone of its dates, with the workspace: an IANA name such as Asia/Taipei; null: the company's",
-        ),
+        .describe("The zone of its dates: an IANA name such as Asia/Taipei; null: the company's"),
       reason: z
         .string()
         .optional()

@@ -164,7 +164,7 @@ export const version = z
 export const status = z.enum(TICKET_STATUSES);
 /** The server knows the statuses a project has made. */
 export const statusOrName = said().describe(
-  `${TICKET_STATUSES.join(', ')}, or with the workspace the name of a status of the project; a wrong name answers with those there are`,
+  `${TICKET_STATUSES.join(', ')}, or the name of a status of the project; a wrong name answers with those there are`,
 );
 
 const DUE = /^(\d{4}-\d{2}-\d{2})(?: ([01]\d|2[0-3]):([0-5]\d))?$/;
@@ -198,7 +198,7 @@ export const subtaskChanges = z
   )
   .max(SUB_OPS_MAX)
   .describe(
-    `With the workspace: { text } adds a sub-task, { item_id, done } ticks one (itemId in get_action_context); at most ${SUB_OPS_MAX} at once, all or none. People change the text and the order`,
+    `{ text } adds a sub-task, { item_id, done } ticks one (itemId in get_action_context); at most ${SUB_OPS_MAX} at once, all or none. People change the text and the order`,
   );
 export const subtasksOf = (list: z.infer<typeof subtaskChanges> | undefined) =>
   list?.map((s) => ('text' in s ? s : { itemId: s.item_id, done: s.done }));

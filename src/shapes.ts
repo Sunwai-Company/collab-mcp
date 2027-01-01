@@ -57,7 +57,7 @@ export function botMe(body: unknown): BotMe {
 
 // ---- GET /board/companies/{cid}/inbox -----------------------------------------------------------
 
-/** `ticket` on an inbox item: the ticket's current summary, `null` when it is gone. */
+/** `ticket` on an inbox item: the ticket's current summary, `null` for an item on no ticket. */
 export type InboxTicket = { displayId: string; title: string; status: string };
 
 export type InboxItem = {
@@ -71,7 +71,7 @@ export type InboxItem = {
   summary: string;
   createdAt: string;
   ticket: InboxTicket | null;
-  /** With the workspace: the page (a ticket is one too), and where on it. */
+  /** The page (a ticket is one too), and where on it. */
   pageId?: string;
   threadId?: string;
   blockId?: string;

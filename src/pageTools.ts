@@ -1,7 +1,7 @@
 // The tools for pages (MCP 0.2.0): what a bot needs to start, the pages of a project, their text in
-// parts, a change to one block, a file, and letting a stopped discussion go on. A ticket of a company
-// with the workspace is a page too, so `page_id` may be its id. An answer that is too long is cut
-// between two blocks, never in one, and says where to go on: nothing is left out silently.
+// parts, a change to one block, a file, and letting a stopped discussion go on. A ticket is a page too,
+// so `page_id` may be its id. An answer that is too long is cut between two blocks, never in one, and
+// says where to go on: nothing is left out silently.
 
 import { z } from 'zod';
 import { cutToFit, fitRows, RESULT_MAX_CHARS } from './bound.js';
@@ -132,8 +132,7 @@ export const PAGE_TOOLS: Record<string, Tool> = {
       'what called you with the text around it, the project rules, the latest hand-over, an open ' +
       'decision, and allowedActions: what you may do right now. target_id: a ticket (tk_… or its ' +
       'number, WEB-14), a page (pg_…) or a block (bk_…, with page_id). `truncated` names what was ' +
-      'cut. NOT_FOUND for a ticket: its company does not use the workspace yet; use ' +
-      'get_ticket_thread.',
+      'cut.',
     {
       target_id: z.string().describe('tk_…, a ticket number such as WEB-14, pg_… or bk_…'),
       page_id: pageId.optional().describe('Only with a block: the page it is on'),

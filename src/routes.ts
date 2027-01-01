@@ -139,7 +139,7 @@ export const inboxAckPath = (cid: string): string => `${company(cid)}/inbox/ack`
 
 // ---- pages (0.2.0) ------------------------------------------------------------------------------
 
-/** A page's id; a ticket of a company with the workspace is a page under its own id. */
+/** A page's id; a ticket is a page under its own id. */
 const pageOf = (id: string): string => (isEntityId('tk', id) ? id : valid('pg', id));
 const page = (id: string): string => `/pages/${pageOf(id)}`;
 const pagesOf = (cid: string): string => `/pages/companies/${valid('co', cid)}`;

@@ -69,8 +69,7 @@ export function instructionLines(surface: 'mcpLocal' | 'mcpRemote'): string[] {
     'You work on collab tickets and pages as a bot, through these tools.',
     ...rulesFor(surface).map((r) => `- ${ruleText(r, surface)}`),
     '- Start with get_action_context on the ticket, page or block: one call with the goal, what called ' +
-      'you, the project rules and what you may do now (allowedActions). When it answers NOT_FOUND for ' +
-      'a ticket, its company does not use the workspace yet: use get_ticket_thread.',
+      'you, the project rules and what you may do now (allowedActions).',
     '- On a page read get_page_outline first, then only the blocks you need (get_blocks, or ' +
       'get_page_markdown with block_ids). write_block changes one block with the version you read; ' +
       'when the answer has applied: false your change waits for a person: do not send it again.',

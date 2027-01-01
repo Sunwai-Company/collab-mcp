@@ -561,10 +561,10 @@ To check only the files you downloaded, add `--ignore-missing`.
 
 ## Compatibility
 
-| Package version | Minimum collab API                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `0.2.x`         | The API with `/pages/…` (January 2027); without the workspace only the ticket tools answer. |
-| `0.1.x`         | The API with `POST /identity/bots/me/heartbeat` (December 2026).                            |
+| Package version | Minimum collab API                                               |
+| --------------- | ---------------------------------------------------------------- |
+| `0.2.x`         | The API with `/pages/…` (January 2027).                          |
+| `0.1.x`         | The API with `POST /identity/bots/me/heartbeat` (December 2026). |
 
 An older API answers the heartbeat with 404: the watcher logs it once and keeps working.
 
