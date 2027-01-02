@@ -11,7 +11,7 @@
 
 export const RESULT_MAX_CHARS = 40_000;
 
-/** Phase ②'s `TRUNCATED_MARK` (`src/board/tickets.ts`). */
+/** Phase ②'s `TRUNCATED_MARK` (`src/board/tickets/tickets.ts`). */
 export const TRUNCATED_MARK = '\n\n…(truncated)';
 
 /** Keys whose string values are cut first. */
